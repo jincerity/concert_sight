@@ -7,6 +7,9 @@
 secrets/
 credentials*.json
 
+# 감사 스크립트 임시 파일
+docs/reviews/.T-*
+
 # 로컬 도구 설정
 .claude/settings.local.json
 .codex/

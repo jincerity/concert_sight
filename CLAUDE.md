@@ -7,9 +7,9 @@
 
 ## 시작할 때
 
-1. `docs/tasks/BOARD.md`의 ACTIVE를 먼저 확인합니다.
-2. ACTIVE 작업의 구현자가 Claude Code이면 구현자로, Codex이면 **감사자(읽기 전용)** 로 행동합니다.
-3. ACTIVE가 비어 있으면 코드를 쓰지 않습니다. 사용자와 다음 작업을 정하는 데서 시작합니다.
+1. `scripts/active-task.sh main`으로 **main의** ACTIVE를 확인합니다. 작업 트리의 BOARD가 아니라 main이 기준입니다.
+2. 출력이 `작업ID · Claude Code · Codex`이면 구현자로, `작업ID · Codex · Claude Code`이면 **감사자(읽기 전용)** 로 행동합니다.
+3. 출력이 비어 있으면 코드를 쓰지 않습니다. 사용자와 다음 작업을 정하는 데서 시작합니다.
 
 ## 구현자일 때 (전략 A)
 

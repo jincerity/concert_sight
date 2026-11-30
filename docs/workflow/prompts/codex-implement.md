@@ -1,7 +1,7 @@
 너는 작업 {{TASK}}의 **구현자**다.
 
 1. `AGENTS.md`를 읽고 규칙을 따른다. 특히 4절(한 번에 하나씩), 6절(일하는 원칙), 8절(Git)을 지킨다.
-2. `docs/tasks/BOARD.md`의 ACTIVE가 {{TASK}} · Codex 인지 확인한다. 아니면 멈추고 알린다.
+2. `scripts/active-task.sh main`을 실행해 **main의** ACTIVE가 `{{TASK}}`, 구현자 `Codex`인지 확인한다. 아니면 멈추고 알린다. 작업 트리의 BOARD로 판단하지 않는다.
 3. `docs/tasks/{{TASK}}.md`의 범위와 완료기준만 구현한다. 범위 밖 문제는 BOARD Backlog에 적기만 한다.
 4. 브랜치 `{{BRANCH}}`에서 작업한다. main에 커밋하지 않는다.
 5. 테스트를 먼저 쓰고(가능하면), 구현하고, 테스트를 실행한다.

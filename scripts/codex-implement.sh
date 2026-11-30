@@ -19,8 +19,13 @@ if [[ ! -f "docs/tasks/${TASK}.md" ]]; then
   echo "작업 파일이 없습니다: docs/tasks/${TASK}.md" >&2
   exit 1
 fi
-if ! grep -q "${TASK}.*Codex" docs/tasks/BOARD.md; then
-  echo "BOARD.md ACTIVE에 '${TASK} · Codex'가 없습니다. 먼저 잠금을 걸어주세요." >&2
+# 잠금의 기준은 main의 BOARD입니다(작업 트리의 BOARD가 아님).
+ACTIVE="$("$ROOT/scripts/active-task.sh" main)" || exit 1
+ACTIVE_ID="$(printf '%s' "$ACTIVE" | cut -f1)"
+ACTIVE_IMPL="$(printf '%s' "$ACTIVE" | cut -f2)"
+if [[ "$ACTIVE_ID" != "$TASK" || "$ACTIVE_IMPL" != "Codex" ]]; then
+  echo "BOARD.md ACTIVE가 '${TASK} · 구현자 Codex'가 아닙니다 (현재: ${ACTIVE_ID:-없음} · ${ACTIVE_IMPL:-없음})." >&2
+  echo "먼저 사용자가 잠금을 걸어주세요." >&2
   exit 1
 fi
 if [[ -n "$(git status --porcelain)" ]]; then
@@ -38,4 +43,5 @@ fi
 PROMPT="$(sed -e "s|{{TASK}}|${TASK}|g" -e "s|{{BRANCH}}|${BRANCH}|g" \
   docs/workflow/prompts/codex-implement.md)"
 
-exec codex --cd "$ROOT" "$PROMPT"
+CODEX_BIN="$("$ROOT/scripts/codex-bin.sh")"
+exec "$CODEX_BIN" --cd "$ROOT" "$PROMPT"
