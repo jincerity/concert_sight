@@ -5,7 +5,7 @@
 
 ## ACTIVE
 
-(없음)
+- T-001 · Claude Code · Codex · 2026-11-30 · [작업 파일](T-001.md)
 
 ## Backlog
 
