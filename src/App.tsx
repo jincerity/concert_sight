@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { getShow } from './data/catalog'
 import { Landing } from './Landing'
-import { ShowView } from './ShowView'
+const ShowView = lazy(async () => ({ default: (await import('./ShowView')).ShowView }))
 
 /** 해시 주소: #/ = 첫 화면, #/show/<id> = 공연 화면(설계 multi-venue 5절). 라이브러리 없이 처리 */
 function useHashRoute() {
@@ -20,7 +20,7 @@ export default function App() {
   const m = path.match(/^\/show\/([\w-]+)/)
   if (m) {
     const show = getShow(m[1])
-    if (show) return <ShowView key={show.meta.id} show={show} />
+    if (show) return <Suspense fallback={<div className="empty" role="status">공연장 불러오는 중…</div>}><ShowView key={show.meta.id} show={show} /></Suspense>
     return (
       <div className="notfound">
         <p>찾는 공연이 없습니다.</p>

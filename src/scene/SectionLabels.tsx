@@ -8,6 +8,14 @@ function labelTexture(text: string, color: string) {
   cv.width = 512
   cv.height = 128
   const g = cv.getContext('2d')!
+  const dark = color.toLowerCase() === '#cfe0ff'
+  g.fillStyle = dark ? '#182c44' : '#fff7e9'
+  g.beginPath()
+  g.roundRect(16, 12, 480, 104, 23)
+  g.fill()
+  g.strokeStyle = dark ? '#7790a7' : '#8c8274'
+  g.lineWidth = 3
+  g.stroke()
   g.fillStyle = color
   g.textAlign = 'center'
   g.textBaseline = 'middle'
@@ -33,8 +41,9 @@ export function SectionLabels({
   highlight?: string
 }) {
   const items = useMemo(() => {
-    const zoneItems = zones.map((z) => ({ id: z.id, text: z.label, pos: [z.x.v, z.floorY.v + 4, z.z.v] as [number, number, number], width: 7 }))
-    return [...zoneItems, ...blocks.map((b) => {
+    const zoneItems = zones.map((z) => ({ id: z.id, text: z.label, pos: [z.x.v, z.floorY.v + 4, z.z.v] as [number, number, number], width: 9 }))
+    const visible = blocks.filter(b => b.kind === 'arc' || b.id === highlight || (!highlight && ['F1','F13','F25'].includes(b.id)))
+    return [...zoneItems, ...visible.map((b) => {
       const own = seats.filter((s) => s.blockId === b.id)
       let x = 0
       let z = 0
@@ -47,7 +56,7 @@ export function SectionLabels({
       x /= Math.max(1, own.length)
       z /= Math.max(1, own.length)
       const floor = b.kind === 'grid'
-      return { id: b.id, text: b.label, pos: [x, top + (floor ? 3 : 5), z] as [number, number, number], width: floor ? 3.2 : 12 }
+      return { id: b.id, text: b.label, pos: [x, top + (floor ? 3 : 5), z] as [number, number, number], width: floor ? 3.2 : 15 }
     })]
   }, [blocks, seats, zones])
   const textures = useMemo(() => new Map(items.map((it) => [it.id, labelTexture(it.text, theme.sectionLabel.color)])), [items, theme])

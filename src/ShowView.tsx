@@ -181,10 +181,10 @@ export function ShowView({ show }: { show: ComposedShow }) {
   }, [stage, scene, marker, areaCenter, stageCenter])
 
   const orbit = useMemo(() => {
-    const r = Math.max(show.venue.ground.width, show.venue.ground.depth) * 0.55
+    const r = Math.max(show.venue.ground.width, show.venue.ground.depth) * 0.70
     // 무대와 공연장 중심 사이를 바라본다
     const vt = show.venueTransform
-    return { target: { x: vt.x * 0.5, y: 4, z: vt.z * 0.55 }, radius: r, height: r * 0.38 }
+    return { target: { x: vt.x * 0.5, y: 4, z: vt.z * 0.55 }, radius: r, height: r * 0.59 }
   }, [show])
 
   const pickSeat = (s: Seat) => {
@@ -325,6 +325,7 @@ export function ShowView({ show }: { show: ComposedShow }) {
               이 구역 보기
             </button>
             <div className="headcount">
+              {show.venue.notes.filter(note => note.includes('±')).map(note => <span key={note}>{note}</span>)}
               {show.meta.attendance && <span>관객 약 {show.meta.attendance.v.toLocaleString()}명(기사)</span>}
               <span>좌석 {show.headcount.seats.toLocaleString()}석(모델)</span>
               {show.headcount.standing > 0 && <span>그라운드 스탠딩 약 {show.headcount.standing.toLocaleString()}명(추정)</span>}
