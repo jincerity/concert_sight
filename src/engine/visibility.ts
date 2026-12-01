@@ -225,9 +225,8 @@ class PeopleGrid {
     for (let i = 0; i < people.length; i++) this.items[fill[cellOf[i]]++] = i
   }
   /** 선분의 수평 투영에서 pad 이내에 중심이 있을 수 있는 사람 번호 */
-  candidates(a: Vec3, b: Vec3, pad: number, out: number[]) {
-    out.length = 0
-    if (this.people.length === 0) return out
+  blocksRay(a: Vec3, b: Vec3, pad: number) {
+    if (this.people.length === 0) return false
     this.tick++
     const len = Math.hypot(b.x - a.x, b.z - a.z)
     const steps = Math.max(1, Math.ceil(len / 0.5))
@@ -253,38 +252,30 @@ class PeopleGrid {
             const i = this.items[j]
             if (this.stamp[i] === this.tick) continue
             this.stamp[i] = this.tick
-            out.push(i)
+            if (personBlocks(a, b, this.people[i])) return true
           }
         }
       }
     }
-    return out
+    return false
   }
 }
 
-const scratch: number[] = []
-
-function blocked(eye: Vec3, p: Vec3, grid: PeopleGrid, boxes: ReturnType<typeof boxBounds>[]): boolean {
-  for (const b of boxes) if (segmentHitsBox(eye, p, b.min, b.max)) return true
-  const people = grid.people
-  for (const i of grid.candidates(eye, p, PERSON_PAD, scratch)) {
-    const q = people[i]
-    const hc = { x: q.x, y: q.crown - BODY.head.ry, z: q.z }
-    if (segmentHitsEllipsoid(eye, p, hc, BODY.head.rx, BODY.head.ry, BODY.head.rz)) return true
-    const shoulder = q.crown - BODY.crownToShoulder
-    if (segmentHitsCylinder(eye, p, q.x, q.z, BODY.torsoRadius, q.floorY, shoulder)) return true
-    if (q.phone) {
-      const P = BODY.phone
-      const h = q.phone.hand
-      if (segmentHitsCylinder(eye, p, h.x, h.z, P.radius, h.y - P.height / 2, h.y + P.height / 2)) return true
-      if (segmentSegmentDistance(eye, p, q.phone.shoulder, h) < P.armRadius) return true
-    }
+function personBlocks(eye: Vec3, p: Vec3, q: Person) {
+  const hc = { x: q.x, y: q.crown - BODY.head.ry, z: q.z }
+  if (segmentHitsEllipsoid(eye, p, hc, BODY.head.rx, BODY.head.ry, BODY.head.rz)) return true
+  const shoulder = q.crown - BODY.crownToShoulder
+  if (segmentHitsCylinder(eye, p, q.x, q.z, BODY.torsoRadius, q.floorY, shoulder)) return true
+  if (q.phone) {
+    const P = BODY.phone
+    const h = q.phone.hand
+    if (segmentHitsCylinder(eye, p, h.x, h.z, P.radius, h.y - P.height / 2, h.y + P.height / 2)) return true
+    if (segmentSegmentDistance(eye, p, q.phone.shoulder, h) < P.armRadius) return true
   }
   return false
 }
 
-function ratio(eye: Vec3, targets: Target[], people: Person[], boxes: ReturnType<typeof boxBounds>[]) {
-  const grid = new PeopleGrid(people)
+function ratio(eye: Vec3, targets: Target[], grid: PeopleGrid, boxes: ReturnType<typeof boxBounds>[]) {
   let vis = 0
   let tot = 0
   for (const t of targets) {
@@ -293,7 +284,8 @@ function ratio(eye: Vec3, targets: Target[], people: Person[], boxes: ReturnType
       continue
     }
     tot += t.w
-    if (!blocked(eye, t.p, grid, boxes)) vis += t.w
+    if (boxes.some((box) => segmentHitsBox(eye, t.p, box.min, box.max))) continue
+    if (!grid.blocksRay(eye, t.p, PERSON_PAD)) vis += t.w
   }
   return tot > 0 ? vis / tot : 0
 }
@@ -402,6 +394,7 @@ export function sampleCrowd(
   me: { floor: Vec3; seatKey?: string },
   scenario: CrowdScenario,
   rng: Rng,
+  bounds?: { minX: number; maxX: number; minZ: number; maxZ: number },
 ): Person[] {
   const pStand = scenario.standingProbability ?? show.crowd.standingProbability.v
   const pPhone = scenario.phoneProbability ?? show.crowd.phoneProbability.v
@@ -430,7 +423,13 @@ export function sampleCrowd(
   for (const z of zones) {
     for (const p of standingPositions(z.geom, z.density, rng)) {
       if (Math.hypot(p.x - me.floor.x, p.z - me.floor.z) < 0.35) continue
-      const crown = crownY({ height: heightOf(), posture: 'stand', floorY: p.y, seatHeight: 0 })
+      const height = heightOf()
+      if (bounds && (p.x < bounds.minX || p.x > bounds.maxX || p.z < bounds.minZ || p.z > bounds.maxZ)) {
+        // 다음 사람의 난수·정규분포 여분값을 전체 3D 재현과 일치시킨다.
+        rng.skip(3)
+        continue
+      }
+      const crown = crownY({ height, posture: 'stand', floorY: p.y, seatHeight: 0 })
       people.push({ x: p.x, z: p.z, floorY: p.y, crown, posture: 'stand', phone: phoneOf(p.x, p.z, crown) })
     }
   }
@@ -446,9 +445,9 @@ export function stageCenterOf(show: ShowConfig): Vec3 {
 export function evaluate(sh: SampledShow, eye: Vec3, people: Person[]): Metrics {
   const boxes = sh.structures.map(boxBounds)
   const t = buildTargets(sh, eye)
-  const stagePeople = cullToDiscs(eye, performDiscs(sh), people)
+  const grid = new PeopleGrid(people)
   const screens: Record<string, number> = {}
-  for (const sc of sh.screens) screens[sc.id] = ratio(eye, t.screens[sc.id], cullToDiscs(eye, [screenDisc(sc)], people), boxes)
+  for (const sc of sh.screens) screens[sc.id] = ratio(eye, t.screens[sc.id], grid, boxes)
 
   // 바로 앞사람: 무대 방향 0.5–2.2m 안에서 시선에 가장 가까운 사람
   const front = sh.structures.find((s) => s.kind === 'stage')
@@ -460,7 +459,8 @@ export function evaluate(sh: SampledShow, eye: Vec3, people: Person[]): Metrics 
     const tdz = target.z - eye.z
     const td = Math.hypot(tdx, tdz)
     let best: { q: Person; along: number } | null = null
-    for (const q of stagePeople) {
+    const nearby = people.filter((q) => Math.abs(q.x - eye.x) <= 2.23 && Math.abs(q.z - eye.z) <= 2.23)
+    for (const q of cullToDiscs(eye, performDiscs(sh), nearby)) {
       const along = ((q.x - eye.x) * tdx + (q.z - eye.z) * tdz) / td
       const lat = Math.abs((q.x - eye.x) * tdz - (q.z - eye.z) * tdx) / td
       if (along > 0.5 && along < 2.2 && lat < 0.3 && (!best || along < best.along)) best = { q, along }
@@ -468,8 +468,8 @@ export function evaluate(sh: SampledShow, eye: Vec3, people: Person[]): Metrics 
     if (best) headroom = eye.y - best.q.crown + (target.y - eye.y) * (best.along / td)
   }
   return {
-    stage: ratio(eye, t.stage, stagePeople, boxes),
-    artist: ratio(eye, t.artist, stagePeople, boxes),
+    stage: ratio(eye, t.stage, grid, boxes),
+    artist: ratio(eye, t.artist, grid, boxes),
     screens,
     headroom,
   }
@@ -534,7 +534,7 @@ function nearestIndex(values: number[], target: number) {
  * k번째 샘플을 뽑는다. computeView와 crowdForSample이 이 함수 하나를 공유해 같은 기하가 나온다.
  * 난수 소비 순서: 공연 기하 → 좌석 블록 오차 → 스탠딩 구역 기하·밀도 → 내 앉은키·자세 → 관객.
  */
-function drawSample(show: ShowConfig, crowd: CrowdInput, viewer: ViewerInput, seed: number, k: number, scenario: CrowdScenario): SampleDraw {
+function drawSample(show: ShowConfig, crowd: CrowdInput, viewer: ViewerInput, seed: number, k: number, scenario: CrowdScenario, raysOnly = false): SampleDraw {
   const rng = createRng(seed + k * 7919)
   const sh = sampleShow(show, rng)
   const deltas = sampleBlockDeltas(crowd.blocks, rng)
@@ -566,7 +566,16 @@ function drawSample(show: ShowConfig, crowd: CrowdInput, viewer: ViewerInput, se
     const p = perturbSeat(s, blockById.get(s.blockId), deltas.get(s.blockId))
     return { key: seatKey(s), pos: p.pos, seatHeight: p.seatHeight }
   })
-  const people = sampleCrowd(show, seats, zones, { floor, seatKey: viewer.seat ? seatKey(viewer.seat) : undefined }, scenario, rng)
+  // 모든 대상과 눈을 포함하는 직사각형 밖에서는 어떤 광선도 관객에게 닿지 않는다.
+  // 머리 여유를 재는 바로 앞 2.2m도 포함한다. 재현 때는 전체 구역을 생성한다.
+  const discs = [...performDiscs(sh), ...sh.screens.map(screenDisc), { x: eye.x, z: eye.z, r: 2.3 }]
+  const bounds = raysOnly ? {
+    minX: Math.min(...discs.map((d) => d.x - d.r)) - PERSON_PAD,
+    maxX: Math.max(...discs.map((d) => d.x + d.r)) + PERSON_PAD,
+    minZ: Math.min(...discs.map((d) => d.z - d.r)) - PERSON_PAD,
+    maxZ: Math.max(...discs.map((d) => d.z + d.r)) + PERSON_PAD,
+  } : undefined
+  const people = sampleCrowd(show, seats, zones, { floor, seatKey: viewer.seat ? seatKey(viewer.seat) : undefined }, scenario, rng, bounds)
   return { show: sh, eye, people, blockDeltas: deltas }
 }
 
@@ -583,7 +592,7 @@ export function computeView(
   const rows: Metrics[] = []
   const eyes: Vec3[] = []
   for (let k = 0; k < K; k++) {
-    const d = drawSample(show, near, viewer, seed, k, opts.scenario ?? {})
+    const d = drawSample(show, near, viewer, seed, k, opts.scenario ?? {}, true)
     eyes.push(d.eye)
     rows.push(evaluate(d.show, d.eye, d.people))
   }
