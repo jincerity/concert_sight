@@ -129,6 +129,131 @@ function Beams({ x0, x1, y, z }: { x0: number; x1: number; y: number; z: number 
   )
 }
 
+type S = SampledShow['structures'][number]
+
+/** 딜레이 스피커 탑: 철골 기둥 4개 + 가로대 + 위에 매달린 스피커 줄(뒤쪽 관객을 향함). 상자 안에 그린다 */
+function DelayTower({ s, theme }: { s: S; theme: Theme }) {
+  const poles: Array<[number, number]> = [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ]
+  const hw = s.wv / 2 - 0.06
+  const hd = s.dv / 2 - 0.06
+  const braces = Math.max(1, Math.floor(s.hv / 2.2))
+  const speakers = 6
+  return (
+    <group position={[s.xv, s.yv, s.zv]}>
+      {poles.map(([px, pz], i) => (
+        <mesh key={i} position={[px * hw, s.hv / 2, pz * hd]}>
+          <boxGeometry args={[0.1, s.hv, 0.1]} />
+          <meshStandardMaterial color="#5b616d" metalness={0.7} roughness={0.35} />
+        </mesh>
+      ))}
+      {Array.from({ length: braces }, (_, i) => (
+        <group key={i} position={[0, ((i + 1) * s.hv) / (braces + 1), 0]}>
+          <mesh position={[0, 0, hd]}>
+            <boxGeometry args={[s.wv - 0.1, 0.06, 0.06]} />
+            <meshStandardMaterial color="#5b616d" metalness={0.7} roughness={0.35} />
+          </mesh>
+          <mesh position={[0, 0, -hd]}>
+            <boxGeometry args={[s.wv - 0.1, 0.06, 0.06]} />
+            <meshStandardMaterial color="#5b616d" metalness={0.7} roughness={0.35} />
+          </mesh>
+        </group>
+      ))}
+      {/* 스피커 줄(라인 어레이): 위에서 아래로 살짝 기울어진 상자들 */}
+      {Array.from({ length: speakers }, (_, i) => (
+        <mesh key={i} position={[0, s.hv - 0.5 - i * 0.42, 0.05 * i]} rotation={[0.04 * i, 0, 0]}>
+          <boxGeometry args={[s.wv * 0.85, 0.38, Math.min(0.7, s.dv * 0.6)]} />
+          <meshStandardMaterial color={theme.id === 'day' ? '#26292f' : '#111318'} roughness={0.6} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+/** 음향 콘솔(FOH) 천막 부스: 단 + 기둥 + 지붕 + 콘솔 책상. 상자 안에 그린다 */
+function FohBooth({ s, theme }: { s: S; theme: Theme }) {
+  const hw = s.wv / 2 - 0.1
+  const hd = s.dv / 2 - 0.1
+  return (
+    <group position={[s.xv, s.yv, s.zv]}>
+      <mesh position={[0, 0.15, 0]}>
+        <boxGeometry args={[s.wv, 0.3, s.dv]} />
+        <meshStandardMaterial color="#3a3f4a" roughness={0.8} />
+      </mesh>
+      {[
+        [-hw, -hd],
+        [hw, -hd],
+        [-hw, hd],
+        [hw, hd],
+      ].map(([x, z], i) => (
+        <mesh key={i} position={[x, s.hv / 2, z]}>
+          <boxGeometry args={[0.08, s.hv, 0.08]} />
+          <meshStandardMaterial color="#8d939e" metalness={0.6} roughness={0.4} />
+        </mesh>
+      ))}
+      <mesh position={[0, s.hv - 0.08, 0]}>
+        <boxGeometry args={[s.wv, 0.16, s.dv]} />
+        <meshStandardMaterial color={theme.id === 'day' ? '#f2f2f0' : '#1b1e26'} roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 0.75, -hd * 0.3]}>
+        <boxGeometry args={[s.wv * 0.7, 0.9, s.dv * 0.3]} />
+        <meshStandardMaterial color="#20232a" roughness={0.5} />
+      </mesh>
+    </group>
+  )
+}
+
+/** 은빛 조각상(실존 작품 모양은 재현하지 않는 단순 형태): 받침 + 길쭉한 몸 + 머리. 상자 안에 그린다 */
+function Statue({ s }: { s: S }) {
+  const base = Math.min(1.8, s.hv * 0.15)
+  const r = Math.min(s.wv, s.dv) * 0.22
+  const bodyH = s.hv - base - r * 2.4
+  return (
+    <group position={[s.xv, s.yv, s.zv]}>
+      <mesh position={[0, base / 2, 0]}>
+        <boxGeometry args={[s.wv, base, s.dv]} />
+        <meshStandardMaterial color="#2b2e35" roughness={0.6} />
+      </mesh>
+      <mesh position={[0, base + bodyH / 2, 0]}>
+        <cylinderGeometry args={[r * 0.8, r * 0.55, bodyH, 24]} />
+        <meshStandardMaterial color="#e3e7ec" metalness={0.55} roughness={0.25} />
+      </mesh>
+      <mesh position={[0, base + bodyH + r * 1.1, 0]}>
+        <sphereGeometry args={[r * 1.1, 24, 16]} />
+        <meshStandardMaterial color="#eef1f4" metalness={0.55} roughness={0.22} />
+      </mesh>
+    </group>
+  )
+}
+
+/** 폐허 건물 세트: 몸체 + 들쭉날쭉한 윗부분 + 창문 줄(밤에 은은히 빛남). 상자 안에 그린다 */
+function Ruins({ s, theme }: { s: S; theme: Theme }) {
+  const win = useMemo(() => new THREE.Color(theme.id === 'day' ? '#2b3140' : '#ffb36b').multiplyScalar(theme.id === 'day' ? 1 : 1.6), [theme])
+  const floors = Math.max(2, Math.floor((s.hv * 0.75) / 3))
+  return (
+    <group position={[s.xv, s.yv, s.zv]}>
+      <mesh position={[0, (s.hv * 0.75) / 2, 0]}>
+        <boxGeometry args={[s.wv, s.hv * 0.75, s.dv]} />
+        <meshStandardMaterial color={theme.id === 'day' ? '#7d7a74' : '#1a1b20'} roughness={0.95} />
+      </mesh>
+      <mesh position={[-s.wv * 0.2, s.hv * 0.75 + (s.hv * 0.25) / 2, 0]}>
+        <boxGeometry args={[s.wv * 0.45, s.hv * 0.25, s.dv * 0.8]} />
+        <meshStandardMaterial color={theme.id === 'day' ? '#6f6c66' : '#16171c'} roughness={0.95} />
+      </mesh>
+      {Array.from({ length: floors }, (_, i) => (
+        <mesh key={i} position={[0, 1.6 + i * 3, s.dv / 2 + 0.02]}>
+          <boxGeometry args={[s.wv * 0.8, 0.5, 0.02]} />
+          <meshBasicMaterial color={win} toneMapped={false} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
 export function StageKit({ show, theme, title }: { show: SampledShow; theme: Theme; title: string }) {
   const main = show.structures.find((s) => s.kind === 'stage')
   const edge = useMemo(() => new THREE.Color(theme.stage.edge).multiplyScalar(theme.stage.edgeGlow), [theme])
@@ -137,6 +262,10 @@ export function StageKit({ show, theme, title }: { show: SampledShow; theme: The
       {show.structures.map((s) => {
         const y0 = s.yv
         const perform = s.kind === 'stage' || s.kind === 'runway'
+        if (s.kind === 'delay') return <DelayTower key={s.id} s={s} theme={theme} />
+        if (s.kind === 'console') return <FohBooth key={s.id} s={s} theme={theme} />
+        if (s.look === 'statue') return <Statue key={s.id} s={s} />
+        if (s.look === 'ruins') return <Ruins key={s.id} s={s} theme={theme} />
         return (
           <group key={s.id}>
             <mesh position={[s.xv, y0 + s.hv / 2, s.zv]}>

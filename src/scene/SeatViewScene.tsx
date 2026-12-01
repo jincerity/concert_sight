@@ -4,7 +4,8 @@ import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing'
 import type { ReactNode } from 'react'
 import * as THREE from 'three'
 import type { BlockDelta } from '../engine/layout'
-import type { Seat, SeatBlock, Vec3, VenueConfig } from '../engine/types'
+import type { Seat, SeatBlock, Vec3 } from '../engine/types'
+import type { ComposedShow } from '../model/types'
 import type { Person, SampledShow } from '../engine/visibility'
 import { CameraRig, type Inset, type Pose, type Stage, type ViewMode } from './CameraRig'
 import { Chairs, type ChairTier } from './Chairs'
@@ -16,8 +17,10 @@ import type { Theme } from './theme'
 import { Venue } from './Venue'
 
 export interface SceneProps {
-  venue: VenueConfig
-  show: SampledShow
+  /** 조합한 공연(공연장·배치·무대) */
+  show: ComposedShow
+  /** 대표 샘플의 무대(오차를 뽑은 값) */
+  sampled: SampledShow
   title: string
   people: Person[]
   /** 관객이 바라보는 점(무대 중심) */
@@ -63,8 +66,8 @@ export function SeatViewScene(p: SceneProps) {
       <Sky theme={t} />
       <hemisphereLight args={[t.hemi.sky, t.hemi.ground, t.hemi.intensity]} />
       <directionalLight position={t.sun.position} intensity={t.sun.intensity} color={t.sun.color} />
-      <Venue venue={p.venue} deltas={p.blockDeltas} theme={t} />
-      <StageKit show={p.show} theme={t} title={p.title} />
+      <Venue show={p.show} deltas={p.blockDeltas} theme={t} />
+      <StageKit show={p.sampled} theme={t} title={p.title} />
       <Chairs
         seats={p.seats}
         blocks={p.blocks}
@@ -74,7 +77,7 @@ export function SeatViewScene(p: SceneProps) {
         onPick={p.stage === 'eye' ? undefined : p.onPickSeat}
       />
       <Crowd people={p.people} facing={p.facing} center={p.focus} theme={t} />
-      {p.stage !== 'eye' && <SectionLabels blocks={p.blocks} seats={p.seats} theme={t} highlight={p.selectedBlock} />}
+      {p.stage !== 'eye' && <SectionLabels blocks={p.blocks} seats={p.seats} zones={p.show.config.standingZones} theme={t} highlight={p.selectedBlock} />}
       {p.marker && p.stage !== 'eye' && <SeatMarker at={p.marker} color={t.id === 'day' ? '#ff7a1a' : '#ffb347'} />}
       {p.marker && p.stage === 'seat' && p.card && (
         <Html position={[p.marker.x, p.marker.y + 1.5, p.marker.z]} zIndexRange={[20, 0]} style={{ transform: 'translate(-50%, -100%)' }}>

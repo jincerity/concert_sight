@@ -1,4 +1,4 @@
-import type { ArcBlock, Est, GridBlock, Provenance } from '../src/engine/types'
+import type { ArcBlock, Box, Est, GridBlock, Provenance, StandingZone } from '../src/engine/types'
 
 export const est = (v: number, err: number, prov: Provenance = 'estimated'): Est => ({ v, err, prov })
 
@@ -52,4 +52,14 @@ export function standBlock(
     seatHeight: est(0.42, 0.03),
     numbering: { rowStart: 1, seatStart: 1, dir: 'L2R' },
   }
+}
+
+/** 상자형 구조물(무대·돌출·세트·콘솔·타워). 위치·크기 모두 Est */
+export function box(id: string, kind: Box['kind'], x: Est, z: Est, w: Est, d: Est, h: Est): Box {
+  return { id, kind, x, z, w, d, h }
+}
+
+/** 스탠딩 구역(직사각형, 무대 좌표). 밀도는 1m²당 인원 */
+export function standZone(id: string, label: string, x: number, z: number, w: number, d: number, density: Est): StandingZone {
+  return { id, label, x: est(x, 1), z: est(z, 1), w: est(w, 1), d: est(d, 1), floorY: est(0, 0.02, 'derived'), density }
 }

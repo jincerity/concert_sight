@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { ZERO_DELTA, type BlockDelta } from '../engine/layout'
-import type { ArcBlock, SeatBlock, VenueConfig } from '../engine/types'
+import type { ArcBlock, SeatBlock, StandingZone } from '../engine/types'
+import type { ComposedShow } from '../model/types'
 import type { Theme } from './theme'
 
 const DEG = Math.PI / 180
@@ -73,23 +74,60 @@ function Stands({ blocks, deltas, color }: { blocks: SeatBlock[]; deltas?: Map<s
   )
 }
 
-export function Venue({ venue, deltas, theme }: { venue: VenueConfig; deltas?: Map<string, BlockDelta>; theme: Theme }) {
-  const { width, depth, centerZ } = venue.shell
+/** 스탠딩 구역 바닥 표시(구역 경계선). 시각 안내용이며 가림 판정과 무관 */
+function ZoneFloor({ zone, color }: { zone: StandingZone; color: string }) {
+  const w = zone.w.v
+  const d = zone.d.v
+  const t = 0.12
+  const y = zone.floorY.v + 0.012
+  const edges: Array<[number, number, number, number]> = [
+    [0, -d / 2, w, t],
+    [0, d / 2, w, t],
+    [-w / 2, 0, t, d],
+    [w / 2, 0, t, d],
+  ]
+  return (
+    <group position={[zone.x.v, y, zone.z.v]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[w, d]} />
+        <meshStandardMaterial color={color} roughness={1} transparent opacity={0.35} depthWrite={false} />
+      </mesh>
+      {edges.map(([x, z, ew, ed], i) => (
+        <mesh key={i} position={[x, 0.002, z]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[ew, ed]} />
+          <meshBasicMaterial color={color} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+/**
+ * 공연장 외형. 바닥·트랙은 공연장 좌표로 그린 뒤 조합 변환(venueTransform)으로 무대 좌표에 놓고,
+ * 스탠드는 무대 좌표로 옮긴 구역(열린 구역 + 닫은 구역)으로 그린다.
+ */
+export function Venue({ show, deltas, theme }: { show: ComposedShow; deltas?: Map<string, BlockDelta>; theme: Theme }) {
+  const { venue, venueTransform: vt } = show
+  const { width, depth, track } = venue.ground
   return (
     <group>
-      {/* 바닥(플로어 덮개) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, centerZ]}>
-        <planeGeometry args={[width, depth]} />
-        <meshStandardMaterial color={theme.ground} roughness={0.95} />
-      </mesh>
-      {venue.type === 'stadium' && (
-        // 트랙
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, centerZ]}>
-          <ringGeometry args={[44, 50, 96]} />
-          <meshStandardMaterial color={theme.track} roughness={1} />
+      <group position={[vt.x, 0, vt.z]} rotation={[0, (vt.rotationYDeg * Math.PI) / 180, 0]}>
+        {/* 바닥(그라운드 덮개) */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
+          <planeGeometry args={[width, depth]} />
+          <meshStandardMaterial color={theme.ground} roughness={0.95} />
         </mesh>
-      )}
-      <Stands blocks={venue.fixedBlocks} deltas={deltas} color={theme.stand} />
+        {track && (
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]}>
+            <ringGeometry args={[track.inner, track.outer, 96]} />
+            <meshStandardMaterial color={theme.track} roughness={1} />
+          </mesh>
+        )}
+      </group>
+      <Stands blocks={[...show.sections, ...show.closedSections]} deltas={deltas} color={theme.stand} />
+      {show.config.standingZones.map((z) => (
+        <ZoneFloor key={z.id} zone={z} color={theme.chair.floor} />
+      ))}
     </group>
   )
 }
