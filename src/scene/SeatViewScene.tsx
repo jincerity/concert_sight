@@ -1,8 +1,9 @@
 import { Html } from '@react-three/drei'
-import { Canvas } from '@react-three/fiber'
-import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing'
-import type { ReactNode } from 'react'
+import { Canvas, useThree } from '@react-three/fiber'
+import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { BlockDelta } from '../engine/layout'
 import type { Seat, SeatBlock, Vec3 } from '../engine/types'
 import type { ComposedShow } from '../model/types'
@@ -53,19 +54,73 @@ function SeatMarker({ at, color }: { at: Vec3; color: string }) {
   )
 }
 
+/** 부드러운 주변광 반사(내장 실내 환경, 외부 파일 없음) */
+function EnvLight({ theme }: { theme: Theme }) {
+  const { gl, scene } = useThree()
+  useEffect(() => {
+    const pm = new THREE.PMREMGenerator(gl)
+    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture
+    scene.environment = env
+    scene.environmentIntensity = theme.id === 'day' ? 0.45 : 0.06
+    return () => {
+      scene.environment = null
+      env.dispose()
+      pm.dispose()
+    }
+  }, [gl, scene, theme])
+  return null
+}
+
+/** 해: 공연장 중심을 비추고, 밝게 모드에서만 부드러운 그림자를 만든다 */
+function Sun({ theme, center }: { theme: Theme; center: Vec3 }) {
+  const ref = useRef<THREE.DirectionalLight>(null)
+  useLayoutEffect(() => {
+    const l = ref.current
+    if (!l) return
+    l.target.position.set(center.x, 0, center.z)
+    l.target.updateMatrixWorld()
+  }, [center])
+  const [sx, sy, sz] = theme.sun.position
+  const shadows = theme.id === 'day'
+  const R = 140
+  return (
+    <directionalLight
+      ref={ref}
+      position={[center.x + sx, sy, center.z + sz]}
+      intensity={theme.sun.intensity}
+      color={theme.sun.color}
+      castShadow={shadows}
+      shadow-mapSize={[4096, 4096]}
+      shadow-camera-left={-R}
+      shadow-camera-right={R}
+      shadow-camera-top={R}
+      shadow-camera-bottom={-R}
+      shadow-camera-near={10}
+      shadow-camera-far={500}
+      shadow-bias={-0.0005}
+      shadow-normalBias={0.05}
+    />
+  )
+}
+
+const isMobile = () => typeof window !== 'undefined' && window.innerWidth < 768
+
 export function SeatViewScene(p: SceneProps) {
   const t = p.theme
+  const mobile = isMobile()
   return (
     <Canvas
-      dpr={[1, typeof window !== 'undefined' && window.innerWidth < 768 ? 1.5 : 2]}
-      gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: t.exposure }}
+      dpr={[1, mobile ? 1.5 : 2]}
+      shadows={{ type: THREE.PCFSoftShadowMap }}
+      gl={{ antialias: false, toneMappingExposure: t.exposure }}
       camera={{ fov: 42, near: 0.05, far: 1200, position: [0, 80, 200] }}
       style={{ touchAction: 'none' }}
     >
       <fog attach="fog" args={[t.fog.color, t.fog.near, t.fog.far]} />
       <Sky theme={t} />
+      <EnvLight theme={t} />
       <hemisphereLight args={[t.hemi.sky, t.hemi.ground, t.hemi.intensity]} />
-      <directionalLight position={t.sun.position} intensity={t.sun.intensity} color={t.sun.color} />
+      <Sun theme={t} center={p.orbit.target} />
       <Venue show={p.show} deltas={p.blockDeltas} theme={t} />
       <StageKit show={p.sampled} theme={t} title={p.title} />
       <Chairs
@@ -85,12 +140,14 @@ export function SeatViewScene(p: SceneProps) {
         </Html>
       )}
       <CameraRig stage={p.stage} pose={p.pose} orbit={p.orbit} mode={p.mode} inset={p.inset} />
-      {t.bloom && (
-        <EffectComposer multisampling={4}>
-          <Bloom mipmapBlur luminanceThreshold={0.95} luminanceSmoothing={0.2} intensity={0.9} />
-          <ToneMapping />
-        </EffectComposer>
-      )}
+      {/* 화면 효과: 접촉 음영(AO)으로 사람·의자·계단이 바닥에 붙어 보이게, 가장자리 계단 현상 제거, 밤에는 빛 번짐 */}
+      <EffectComposer multisampling={0}>
+        <N8AO aoRadius={1.6} distanceFalloff={1} intensity={t.id === 'day' ? 2.4 : 1.4} quality={mobile ? 'performance' : 'medium'} halfRes={mobile} />
+        {t.bloom ? <Bloom mipmapBlur luminanceThreshold={0.95} luminanceSmoothing={0.2} intensity={0.9} /> : <></>}
+        <SMAA />
+        <Vignette offset={0.3} darkness={t.id === 'day' ? 0.3 : 0.55} />
+        <ToneMapping />
+      </EffectComposer>
     </Canvas>
   )
 }

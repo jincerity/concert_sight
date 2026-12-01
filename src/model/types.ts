@@ -1,6 +1,6 @@
 // 네 겹 설정(설계 2026-12-01 multi-venue 2절): 공연장 · 무대 디자인 · 배치 · 공연.
 // 조합(compose.ts)이 이 넷을 합쳐 엔진이 받는 ShowConfig(무대 좌표)로 바꾼다. 엔진은 이 파일을 모른다.
-import type { Box, SeatBlock, Screen, ShowConfig, StandingZone } from '../engine/types'
+import type { Box, Est, SeatBlock, Screen, ShowConfig, StandingZone } from '../engine/types'
 
 export type VenueKind = 'stadium' | 'dome' | 'arena' | 'hall' | 'theater' | 'club' | 'outdoor'
 
@@ -61,6 +61,11 @@ export interface ShowMeta {
   layoutId: string
   crowd: ShowConfig['crowd']
   dataGrade: ShowConfig['dataGrade']
+  /**
+   * 회당 관객 수(기사·주최 발표). 있으면 그라운드 스탠딩 인원 = 관객 수 − 열린 좌석 수로 정하고,
+   * 배치의 스탠딩 밀도는 구역끼리의 상대 비율로만 쓴다(조합에서 계산)
+   */
+  attendance?: Est
   /** 한 줄 소개(목록 카드) */
   summary: string
   notes: string[]
@@ -80,6 +85,8 @@ export interface ComposedShow {
   sections: SeatBlock[]
   /** 쓰지 않는 고정 구역(무대 좌표로 옮김, 시각 표현용) */
   closedSections: SeatBlock[]
+  /** 인원 요약: 열린 좌석 수, 그라운드 스탠딩 인원(밀도 × 면적), 관객 수에 비해 못 채운 인원 */
+  headcount: { seats: number; standing: number; shortfall: number }
   /** 공연장 좌표 → 무대 좌표 변환(3D 공연장 외형 배치용): 공연장 원점의 무대 좌표와 Y축 회전(도) */
   venueTransform: { x: number; z: number; rotationYDeg: number }
 }

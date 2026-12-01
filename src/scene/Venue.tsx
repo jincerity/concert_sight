@@ -39,7 +39,7 @@ function ArcStand({ b, d, color }: { b: ArcBlock; d: BlockDelta; color: string }
     return mergeGeometries(geoms)
   }, [b, d])
   return (
-    <mesh geometry={geom}>
+    <mesh geometry={geom} castShadow receiveShadow>
       <meshStandardMaterial color={color} roughness={0.9} side={THREE.DoubleSide} />
     </mesh>
   )
@@ -113,12 +113,12 @@ export function Venue({ show, deltas, theme }: { show: ComposedShow; deltas?: Ma
     <group>
       <group position={[vt.x, 0, vt.z]} rotation={[0, (vt.rotationYDeg * Math.PI) / 180, 0]}>
         {/* 바닥(그라운드 덮개) */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]} receiveShadow>
           <planeGeometry args={[width, depth]} />
           <meshStandardMaterial color={theme.ground} roughness={0.95} />
         </mesh>
         {track && (
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} receiveShadow>
             <ringGeometry args={[track.inner, track.outer, 96]} />
             <meshStandardMaterial color={theme.track} roughness={1} />
           </mesh>

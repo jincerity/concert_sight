@@ -23,7 +23,7 @@ export const yoasobiLayout: Layout = {
   stage: { x: 0, z: -46, facingDeg: 0 },
   floorBlocks: blocks,
   standingZones: [],
-  closedSections: ['S'],
+  closedSections: ['S', 'S2'],
   notes: ['플로어는 단차 없는 평지 지정석(예매처 좌석 안내 문구)'],
 }
 

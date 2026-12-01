@@ -324,6 +324,14 @@ export function ShowView({ show }: { show: ComposedShow }) {
             <button className="primary" onClick={() => setStage('block')}>
               이 구역 보기
             </button>
+            <div className="headcount">
+              {show.meta.attendance && <span>관객 약 {show.meta.attendance.v.toLocaleString()}명(기사)</span>}
+              <span>좌석 {show.headcount.seats.toLocaleString()}석(모델)</span>
+              {show.headcount.standing > 0 && <span>그라운드 스탠딩 약 {show.headcount.standing.toLocaleString()}명(추정)</span>}
+              {show.headcount.shortfall > 0 && (
+                <span className="warn">공연장 모델의 그라운드가 좁아 약 {show.headcount.shortfall.toLocaleString()}명을 배치하지 못했습니다(치수 확인 필요)</span>
+              )}
+            </div>
             <p className="note">3D에서 의자를 눌러도 그 구역으로 이동합니다. 드래그로 공연장을 돌려 볼 수 있습니다.</p>
             {show.meta.status === 'past' && (
               <p className="note">

@@ -80,3 +80,25 @@ describe('조합', () => {
     expect(() => compose(0, ['X'])).toThrow()
   })
 })
+
+describe('관객 수로 스탠딩 인원 정하기', () => {
+  const zone = (id: string, w: number, d: number, rel: number) => ({
+    id, label: id, x: E(0), z: E(10), w: E(w), d: E(d), floorY: E(0), density: E(rel),
+  })
+  it('그라운드 인원 = 관객 수 − 열린 좌석 수, 상대 밀도 비율 유지', async () => {
+    const { fillZonesByAttendance } = await import('./compose')
+    const r = fillZonesByAttendance([zone('A', 10, 10, 1.2), zone('B', 10, 10, 0.8)], { v: 1300, err: 65, prov: 'community' }, 1000)
+    expect(r.shortfall).toBe(0)
+    const [a, b] = r.zones
+    expect(a.density.v * 100 + b.density.v * 100).toBeCloseTo(300, 6)
+    expect(a.density.v / b.density.v).toBeCloseTo(1.5, 6)
+    expect(a.density.prov).toBe('derived')
+    expect(a.density.err).toBeCloseTo(a.density.v * (0.05 + 0.15), 6)
+  })
+  it('밀도 상한을 넘으면 자르고 못 채운 인원을 알려 준다', async () => {
+    const { fillZonesByAttendance, MAX_STANDING_DENSITY } = await import('./compose')
+    const r = fillZonesByAttendance([zone('A', 10, 10, 1)], { v: 2000, err: 0, prov: 'community' }, 1000)
+    expect(r.zones[0].density.v).toBe(MAX_STANDING_DENSITY)
+    expect(r.shortfall).toBe(1000 - MAX_STANDING_DENSITY * 100)
+  })
+})

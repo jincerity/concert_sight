@@ -17,7 +17,8 @@ export interface Theme {
   stand: string
   /** 의자 색: 플로어 / 1층 / 2층 */
   chair: { floor: string; lower: string; upper: string }
-  person: { base: string; spread: number; rim: string; rimStrength: number; hair: string[] }
+  /** clothes: 옷 색 팔레트(공연 관객처럼 검정·흰색·데님 위주), clothesDim: 분위기별 밝기 배율 */
+  person: { base: string; spread: number; rim: string; rimStrength: number; hair: string[]; clothes: string[]; clothesDim: number }
   phoneScreen: { color: string; glow: number }
   stage: { body: string; edge: string; edgeGlow: number }
   structure: string
@@ -27,22 +28,25 @@ export interface Theme {
   beams: boolean
 }
 
+/** 공연 관객 옷 색(검정·회색·흰색·데님이 많고 원색은 적게) */
+const CLOTHES = ['#23262d', '#2c2f36', '#e8e5de', '#f2f0ea', '#4b6a93', '#3b4f6e', '#8c8f94', '#6e7178', '#b04a3a', '#3e5b45', '#d6c2a3', '#151619', '#9c6b4e', '#c9c4ba']
+
 export const THEMES: Record<ThemeId, Theme> = {
   day: {
     id: 'day',
     label: '밝게',
     sky: { top: '#cfe0f2', bottom: '#f4f1ea' },
-    fog: { color: '#eef0f2', near: 120, far: 420 },
+    fog: { color: '#eef0f2', near: 260, far: 760 },
     exposure: 1.0,
-    hemi: { sky: '#ffffff', ground: '#cbbfae', intensity: 1.6 },
-    sun: { color: '#fff4e2', intensity: 1.8, position: [60, 120, 90] },
+    hemi: { sky: '#ffffff', ground: '#cbbfae', intensity: 1.1 },
+    sun: { color: '#fff1dc', intensity: 2.6, position: [70, 110, 60] },
     stageWash: { color: '#ffffff', intensity: 0 },
     ground: '#d9d6cf',
     track: '#c99c84',
     stand: '#e4e1db',
     chair: { floor: '#8fb7e0', lower: '#c9ced6', upper: '#e2d2b4' },
     // 뒤에서 보면 머리카락이 보이므로 머리는 어두운 머리색으로 칠한다(민머리 마네킹 느낌을 줄임)
-    person: { base: '#c8c3bb', spread: 0.12, rim: '#ffffff', rimStrength: 0.15, hair: ['#3a322d', '#2a2522', '#54443a', '#46392f', '#6a5545'] },
+    person: { base: '#c8c3bb', spread: 0.12, rim: '#ffffff', rimStrength: 0.15, hair: ['#3a322d', '#2a2522', '#54443a', '#46392f', '#6a5545'], clothes: CLOTHES, clothesDim: 1 },
     phoneScreen: { color: '#f4f7ff', glow: 1 },
     stage: { body: '#4a4f5a', edge: '#ffffff', edgeGlow: 1 },
     structure: '#9aa0aa',
@@ -64,7 +68,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     track: '#1b1418',
     stand: '#141824',
     chair: { floor: '#24405f', lower: '#262b38', upper: '#3a3326' },
-    person: { base: '#1f2638', spread: 0.08, rim: '#9fc2ff', rimStrength: 0.5, hair: ['#0d0f15', '#12141c', '#181a22', '#0f1118', '#1a1c24'] },
+    person: { base: '#1f2638', spread: 0.08, rim: '#9fc2ff', rimStrength: 0.5, hair: ['#0d0f15', '#12141c', '#181a22', '#0f1118', '#1a1c24'], clothes: CLOTHES, clothesDim: 0.42 },
     phoneScreen: { color: '#ffffff', glow: 3 },
     stage: { body: '#07080c', edge: '#9fd3ff', edgeGlow: 3 },
     structure: '#1a1e29',
