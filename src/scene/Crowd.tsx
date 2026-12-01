@@ -89,9 +89,29 @@ function placeLimb(a: Vec3, b: Vec3, radius: number) {
   tmp.updateMatrix()
 }
 
+const hash = (i: number) => (Math.imul(i + 0x9e37, 2654435761) >>> 0) / 4294967296
+
+/** 사람마다 옷 색(팔레트에서 고르고 명도를 살짝 흔든다). 분위기에 따라 밝기만 낮춘다 */
 function shadeOf(i: number, theme: Theme) {
-  const k = 1 - theme.person.spread + (((i * 2654435761) >>> 0) % 1000) / 1000 * theme.person.spread * 2
-  return col.set(theme.person.base).multiplyScalar(k)
+  const pal = theme.person.clothes
+  const k = (1 - theme.person.spread + hash(i * 3 + 1) * theme.person.spread * 2) * theme.person.clothesDim
+  return col.set(pal[Math.floor(hash(i) * pal.length)]).multiplyScalar(k)
+}
+
+/** 먼 관객 한 덩어리 모형: 머리 부분(위 18%)은 어둡게(머리카락), 몸은 흰색 → 사람별 옷 색과 곱해진다 */
+function liteGeometry() {
+  const g = lathe(LITE_PROFILE, 7)
+  const pos = g.attributes.position
+  const colors = new Float32Array(pos.count * 3)
+  for (let i = 0; i < pos.count; i++) {
+    const head = pos.getY(i) > 0.82
+    const v = head ? 0.22 : 1
+    colors[i * 3] = v
+    colors[i * 3 + 1] = v * 0.95
+    colors[i * 3 + 2] = v * 0.92
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  return g
 }
 
 interface Built {
@@ -106,19 +126,26 @@ export function Crowd({
   center,
   theme,
   detailRadius = 30,
+  maxDetailed = 1500,
 }: {
   people: Person[]
   facing: { x: number; z: number }
   center: Vec3
   theme: Theme
   detailRadius?: number
+  maxDetailed?: number
 }) {
+  // 자세히 그리는 사람은 내 주변 반경 안에서 가까운 순으로 최대 maxDetailed명(빽빽한 스탠딩에서도 화면이 버티도록)
   const split: Built = useMemo(() => {
+    const d = people.map((p, i) => ({ i, d: Math.hypot(p.x - center.x, p.z - center.z) }))
+    d.sort((a, b) => a.d - b.d)
+    const isNear = new Uint8Array(people.length)
+    for (let k = 0; k < d.length && k < maxDetailed && d[k].d <= detailRadius; k++) isNear[d[k].i] = 1
     const near: Person[] = []
     const lite: Person[] = []
-    for (const p of people) (Math.hypot(p.x - center.x, p.z - center.z) <= detailRadius ? near : lite).push(p)
+    people.forEach((p, i) => (isNear[i] ? near : lite).push(p))
     return { heads: near, people: near, lite }
-  }, [people, center, detailRadius])
+  }, [people, center, detailRadius, maxDetailed])
 
   const geo = useMemo(
     () => ({
@@ -128,13 +155,14 @@ export function Crowd({
       limb: new THREE.CylinderGeometry(1, 0.85, 1, 8),
       phone: new THREE.BoxGeometry(BODY.phone.height * 0.48, BODY.phone.height, 0.01),
       screen: new THREE.PlaneGeometry(BODY.phone.height * 0.42, BODY.phone.height * 0.9),
-      lite: lathe(LITE_PROFILE, 7),
+      lite: liteGeometry(),
     }),
     [],
   )
   const mats = useMemo(
     () => ({
       body: rimMaterial(theme.person.rim, theme.person.rimStrength),
+      liteBody: rimMaterial(theme.person.rim, theme.person.rimStrength, { vertexColors: true }),
       phone: new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.4, metalness: 0.3 }),
       screen: new THREE.MeshBasicMaterial({
         color: new THREE.Color(theme.phoneScreen.color).multiplyScalar(theme.phoneScreen.glow),
@@ -281,13 +309,13 @@ export function Crowd({
   const n = (k: number) => Math.max(1, k)
   return (
     <group>
-      <instancedMesh ref={refs.head} args={[geo.head, mats.body, n(near.length)]} />
-      <instancedMesh ref={refs.neck} args={[geo.neck, mats.body, n(near.length)]} />
-      <instancedMesh ref={refs.torso} args={[geo.torso, mats.body, n(near.length)]} />
-      <instancedMesh ref={refs.limb} args={[geo.limb, mats.body, n(limbCount)]} />
+      <instancedMesh ref={refs.head} args={[geo.head, mats.body, n(near.length)]} castShadow receiveShadow />
+      <instancedMesh ref={refs.neck} args={[geo.neck, mats.body, n(near.length)]} castShadow />
+      <instancedMesh ref={refs.torso} args={[geo.torso, mats.body, n(near.length)]} castShadow receiveShadow />
+      <instancedMesh ref={refs.limb} args={[geo.limb, mats.body, n(limbCount)]} castShadow />
       <instancedMesh ref={refs.phone} args={[geo.phone, mats.phone, n(nearPhones.length)]} />
       <instancedMesh ref={refs.screen} args={[geo.screen, mats.screen, n(nearPhones.length)]} />
-      <instancedMesh ref={refs.lite} args={[geo.lite, mats.body, n(split.lite.length)]} />
+      <instancedMesh ref={refs.lite} args={[geo.lite, mats.liteBody, n(split.lite.length)]} receiveShadow />
       <instancedMesh ref={refs.liteScreen} args={[geo.screen, mats.screen, n(litePhones.length)]} />
     </group>
   )

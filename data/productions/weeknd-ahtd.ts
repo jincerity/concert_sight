@@ -17,7 +17,7 @@ export const weekndAhtd: Production = {
     box('b-stage', 'runway', est(0, 1), est(48, 5), est(10, 2), est(10, 2), est(1.8, 0.4)),
     // 12m 로봇 조각상(받침 포함). 사람 시선을 가리는 세트라 가림체로 넣는다
     { ...box('statue', 'set', est(0, 1), est(48, 5), est(3, 1), est(3, 1), est(13.8, 1.5)), look: 'statue' },
-    box('console', 'console', est(0, 2), est(70, 6), est(12, 3), est(6, 2), est(2.8, 0.6)),
+    box('console', 'console', est(0, 1), est(62, 3), est(10, 2), est(4, 1), est(2.8, 0.6)),
   ],
   screens: [
     { id: 'main', x: est(0, 1), y: est(12, 3), z: est(-19.6, 2), w: est(18, 6), h: est(10, 3), yawDeg: est(0, 2) },

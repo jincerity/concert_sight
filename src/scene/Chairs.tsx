@@ -95,6 +95,8 @@ export function Chairs({
     <instancedMesh
       ref={ref}
       args={[geom, undefined, Math.max(1, seats.length)]}
+      castShadow
+      receiveShadow
       onClick={
         onPick
           ? (e: ThreeEvent<MouseEvent>) => {

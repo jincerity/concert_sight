@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { SampledShow } from '../engine/visibility'
 
@@ -257,8 +257,19 @@ function Ruins({ s, theme }: { s: S; theme: Theme }) {
 export function StageKit({ show, theme, title }: { show: SampledShow; theme: Theme; title: string }) {
   const main = show.structures.find((s) => s.kind === 'stage')
   const edge = useMemo(() => new THREE.Color(theme.stage.edge).multiplyScalar(theme.stage.edgeGlow), [theme])
+  // 무대 구조물은 그림자를 드리우고 받는다(빛나는 화면·띠·빔은 제외)
+  const root = useRef<THREE.Group>(null)
+  useLayoutEffect(() => {
+    root.current?.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (m.isMesh && m.material instanceof THREE.MeshStandardMaterial) {
+        m.castShadow = true
+        m.receiveShadow = true
+      }
+    })
+  })
   return (
-    <group>
+    <group ref={root}>
       {show.structures.map((s) => {
         const y0 = s.yv
         const perform = s.kind === 'stage' || s.kind === 'runway'

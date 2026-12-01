@@ -1,4 +1,5 @@
-import type { ArcBlock, Box, Est, GridBlock, SeatBlock, Screen, ShowConfig } from '../engine/types'
+import { allSeats } from '../engine/layout'
+import type { ArcBlock, Box, Est, GridBlock, SeatBlock, Screen, ShowConfig, StandingZone } from '../engine/types'
 import type { ComposedShow, Layout, Production, ShowMeta, Venue } from './types'
 
 const DEG = Math.PI / 180
@@ -56,6 +57,31 @@ export function moveScreen(sc: Screen, t: ReturnType<typeof venueToStage>): Scre
   return { ...sc, x: p.x, z: p.z, yawDeg: { ...sc.yawDeg, v: t.angleDeg(sc.yawDeg.v) } }
 }
 
+/** 스탠딩 밀도 상한(1m²당 인원). 이보다 빽빽하면 위험 수준이라 넘기지 않는다 [가설] */
+export const MAX_STANDING_DENSITY = 4.7
+
+/**
+ * 관객 수로 스탠딩 밀도를 정한다: 그라운드 인원 = 관객 수 − 열린 좌석 수.
+ * 배치에 적힌 밀도는 구역끼리의 상대 비율로 쓰고, 합이 그라운드 인원이 되도록 같은 배율을 곱한다(출처 derived).
+ * 상한을 넘는 구역은 상한으로 자르고, 못 채운 인원(shortfall)을 돌려준다 — 공연장 모델의 그라운드 면적이 작다는 신호.
+ * 오차 = 관객 수 상대 오차 + 구역 비율 불확실성 15% [가설]
+ */
+export function fillZonesByAttendance(zones: StandingZone[], attendance: Est, openSeats: number): { zones: StandingZone[]; shortfall: number } {
+  const ground = attendance.v - openSeats
+  if (ground <= 0 || zones.length === 0) return { zones, shortfall: 0 }
+  const weighted = zones.reduce((a, z) => a + z.w.v * z.d.v * z.density.v, 0)
+  if (weighted <= 0) return { zones, shortfall: 0 }
+  const k = ground / weighted
+  const rel = attendance.err / attendance.v + 0.15
+  let placed = 0
+  const out = zones.map((z) => {
+    const v = Math.min(MAX_STANDING_DENSITY, z.density.v * k)
+    placed += v * z.w.v * z.d.v
+    return { ...z, density: { v, err: v * rel, prov: 'derived' as const } }
+  })
+  return { zones: out, shortfall: Math.max(0, Math.round(ground - placed)) }
+}
+
 /** 네 겹을 합쳐 엔진 입력과 화면용 데이터를 만든다 */
 export function composeShow(
   meta: ShowMeta,
@@ -78,6 +104,14 @@ export function composeShow(
   const sections = venue.sections.filter((s) => !closed.has(s.id)).map((s) => moveBlock(s, t))
   const closedSections = venue.sections.filter((s) => closed.has(s.id)).map((s) => moveBlock(s, t))
   const origin = t.point(0, 0)
+  const seatCount = allSeats([...sections, ...layout.floorBlocks]).length
+  const filled = meta.attendance ? fillZonesByAttendance(layout.standingZones, meta.attendance, seatCount) : { zones: layout.standingZones, shortfall: 0 }
+  const zones = filled.zones
+  const standing = Math.round(zones.reduce((a, z) => a + z.w.v * z.d.v * z.density.v, 0))
+  const attendanceNote = meta.attendance && zones !== layout.standingZones ? ['그라운드 스탠딩 인원 = 관객 수(기사) − 열린 좌석 수로 추정'] : []
+  if (filled.shortfall > 0) {
+    attendanceNote.push(`관객 수에 비해 공연장 모델의 그라운드가 좁아 약 ${filled.shortfall.toLocaleString()}명을 배치하지 못함(밀도 상한 ${MAX_STANDING_DENSITY}명/m²). 그라운드 치수 확인 필요`)
+  }
 
   const config: ShowConfig = {
     schema: 'show-config/0.1',
@@ -88,10 +122,10 @@ export function composeShow(
     structures: [...production.structures, ...venue.occluders.map((b) => moveBox(b, t))],
     screens: production.screens,
     floorBlocks: layout.floorBlocks,
-    standingZones: layout.standingZones,
+    standingZones: zones,
     crowd: meta.crowd,
     dataGrade: meta.dataGrade,
-    notes: [...meta.notes, ...layout.notes, ...production.notes],
+    notes: [...meta.notes, ...attendanceNote, ...layout.notes, ...production.notes],
   }
   return {
     meta,
@@ -101,6 +135,7 @@ export function composeShow(
     config,
     sections,
     closedSections,
+    headcount: { seats: seatCount, standing, shortfall: filled.shortfall },
     venueTransform: { x: origin.x, z: origin.z, rotationYDeg: -layout.stage.facingDeg },
   }
 }

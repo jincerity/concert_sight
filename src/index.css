@@ -147,3 +147,5 @@ a.chip { text-decoration: none; display: inline-block; }
 .request { padding: 18px; border-radius: 16px; background: #fff3e8; }
 .request p { margin: 0; color: #6b5a48; }
 .landing footer { margin-top: 36px; font-size: 12px; color: #8a90a0; }
+.headcount { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); padding: 8px 10px; border-radius: 10px; background: var(--field); }
+.headcount .warn { color: #c0561b; }

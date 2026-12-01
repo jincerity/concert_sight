@@ -2,20 +2,24 @@ import type { Layout, ShowMeta } from '../../src/model/types'
 import { est, standZone } from '../helpers'
 
 // 위켄드 고양 공연(현대카드 슈퍼콘서트 28, 2026-10-07·08, 회당 약 5만 4천 명 [확인: 기사]).
-// 그라운드가 스탠딩인지, 구역 나눔은 확인하지 못함 — 긴 돌출 무대 양옆 스탠딩으로 추정(등급 D).
+// 그라운드가 스탠딩인지, 구역 나눔은 확인하지 못함 — 돌출 무대 양옆 스탠딩으로 추정(등급 D). 인원은 관객 수 − 열린 좌석 수(derived).
 export const weekndLayout: Layout = {
   id: 'goyang-weeknd-2026',
   venueId: 'goyang-stadium',
   productionId: 'weeknd-ahtd',
   stage: { x: 0, z: -46, facingDeg: 0 },
   floorBlocks: [],
+  // 돌출 무대(가운데 폭 4m)·십자 무대·B무대·음향 부스를 피해 그라운드 전체를 나눈다(스탠드와 겹치지 않게).
+  // 상대 밀도 앞 1.15 : 가운데 1.0 : 뒤 0.85 [추정]
   standingZones: [
-    standZone('A', '스탠딩 A', -15, 14, 24, 24, est(2.6, 0.8)),
-    standZone('B', '스탠딩 B', 15, 14, 24, 24, est(2.6, 0.8)),
-    standZone('C', '스탠딩 C', -17, 45, 22, 26, est(2.2, 0.7)),
-    standZone('D', '스탠딩 D', 17, 45, 22, 26, est(2.2, 0.7)),
+    standZone('A', '스탠딩 A', -14.75, 14.5, 24.5, 25, est(1.15, 0)),
+    standZone('B', '스탠딩 B', 14.75, 14.5, 24.5, 25, est(1.15, 0)),
+    standZone('C', '스탠딩 C', -22.5, 46, 34, 26, est(1.0, 0)),
+    standZone('D', '스탠딩 D', 22.5, 46, 34, 26, est(1.0, 0)),
+    standZone('E', '스탠딩 E', -15.25, 81, 29.5, 30, est(0.85, 0)),
+    standZone('F', '스탠딩 F', 15.25, 81, 29.5, 30, est(0.85, 0)),
   ],
-  closedSections: ['S'],
+  closedSections: ['S', 'S2'],
   notes: ['그라운드 스탠딩 여부와 구역 나눔은 추정값'],
 }
 
@@ -26,6 +30,7 @@ export const weekndGoyang: ShowMeta = {
   dates: ['2026-10-07', '2026-10-08'],
   status: 'past',
   layoutId: weekndLayout.id,
+  attendance: est(54000, 3000, 'community'),
   crowd: {
     standingProbability: est(0.8, 0.1),
     femaleRatio: est(0.5, 0.15),
