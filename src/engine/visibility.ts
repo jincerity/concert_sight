@@ -1,6 +1,6 @@
 // 가시성 계산 (기획 7-2(3)·(4)). 화면(3D)과 같은 설정값을 쓴다.
 import { BODY, HEIGHT_DIST, crownY, eyeY, type Posture } from './body'
-import { segmentHitsBox, segmentHitsCylinder, segmentHitsEllipsoid } from './geometry'
+import { segmentHitsBox, segmentHitsCylinder, segmentHitsEllipsoid, segmentSegmentDistance } from './geometry'
 import { nominalZone, perturbSeat, sampleBlockDeltas, sampleZone, seatKey, standingPositions, type BlockDelta, type ZoneGeom } from './layout'
 import { createRng, type Rng } from './rng'
 import type { Box, Seat, SeatBlock, ShowConfig, StandingZone, Vec3 } from './types'
@@ -13,7 +13,28 @@ export interface Person {
   floorY: number
   crown: number
   posture: Posture
-  stick: boolean
+  /** 휴대폰으로 찍는 사람이면 든 팔(어깨→손). 직접 보는 사람은 null */
+  phone: { shoulder: Vec3; hand: Vec3 } | null
+}
+
+/**
+ * 휴대폰 든 자세의 어깨·손 위치. facing = 바라보는 점(무대 중심), side = 1 오른손, -1 왼손, raise = 정수리 위 손 높이.
+ * 엔진 가림 판정과 3D 화면이 이 함수 하나로 같은 위치를 쓴다.
+ */
+export function phonePose(x: number, z: number, crown: number, facing: { x: number; z: number }, side: 1 | -1, raise: number) {
+  const fx0 = facing.x - x
+  const fz0 = facing.z - z
+  const len = Math.hypot(fx0, fz0) || 1
+  const fx = fx0 / len
+  const fz = fz0 / len
+  // 무대를 보는 사람의 오른쪽(+Y 위 기준)
+  const rx = -fz
+  const rz = fx
+  const P = BODY.phone
+  return {
+    shoulder: { x: x + rx * side * P.shoulderSide, y: crown - BODY.crownToShoulder, z: z + rz * side * P.shoulderSide },
+    hand: { x: x + rx * side * P.side + fx * P.forward, y: crown + raise, z: z + rz * side * P.side + fz * P.forward },
+  }
 }
 
 export interface ViewerInput {
@@ -32,8 +53,8 @@ export interface ViewerInput {
 export interface CrowdScenario {
   /** 착석 관객이 일어날 확률(덮어쓰기). 없으면 공연 설정값 */
   standingProbability?: number
-  /** 응원봉을 드는 확률(덮어쓰기) */
-  lightstickProbability?: number
+  /** 휴대폰으로 찍는 관객 비율(덮어쓰기) */
+  phoneProbability?: number
 }
 
 interface Target {
@@ -194,7 +215,7 @@ class PeopleGrid {
       const c = (Math.floor(q.x) - this.x0) * this.nz + (Math.floor(q.z) - this.z0)
       cellOf[i] = c
       count[c + 1]++
-      const top = q.crown + (q.stick ? BODY.lightstick : 0)
+      const top = q.phone ? Math.max(q.crown, q.phone.hand.y + BODY.phone.height / 2) : q.crown
       if (top > this.tops[c]) this.tops[c] = top
     })
     for (let c = 0; c < n; c++) count[c + 1] += count[c]
@@ -252,7 +273,12 @@ function blocked(eye: Vec3, p: Vec3, grid: PeopleGrid, boxes: ReturnType<typeof 
     if (segmentHitsEllipsoid(eye, p, hc, BODY.head.rx, BODY.head.ry, BODY.head.rz)) return true
     const shoulder = q.crown - BODY.crownToShoulder
     if (segmentHitsCylinder(eye, p, q.x, q.z, BODY.torsoRadius, q.floorY, shoulder)) return true
-    if (q.stick && segmentHitsCylinder(eye, p, q.x + 0.15, q.z, 0.03, q.crown - 0.1, q.crown + BODY.lightstick)) return true
+    if (q.phone) {
+      const P = BODY.phone
+      const h = q.phone.hand
+      if (segmentHitsCylinder(eye, p, h.x, h.z, P.radius, h.y - P.height / 2, h.y + P.height / 2)) return true
+      if (segmentSegmentDistance(eye, p, q.phone.shoulder, h) < P.armRadius) return true
+    }
   }
   return false
 }
@@ -272,8 +298,8 @@ function ratio(eye: Vec3, targets: Target[], people: Person[], boxes: ReturnType
   return tot > 0 ? vis / tot : 0
 }
 
-/** 사람 한 명이 가림체로서 중심에서 수평으로 뻗을 수 있는 최대 거리(몸통 0.2m, 응원봉 0.18m)에 여유를 더한 값 */
-export const PERSON_PAD = 0.4
+/** 사람 한 명이 가림체로서 중심에서 수평으로 뻗을 수 있는 최대 거리(몸통 0.2m, 휴대폰 든 손 0.335m + 팔 반지름 0.045m)에 여유를 더한 값 */
+export const PERSON_PAD = 0.45
 
 /** 시야 대상의 수평 발자국(원) */
 export interface Disc {
@@ -378,7 +404,15 @@ export function sampleCrowd(
   rng: Rng,
 ): Person[] {
   const pStand = scenario.standingProbability ?? show.crowd.standingProbability.v
-  const pStick = scenario.lightstickProbability ?? show.crowd.lightstickProbability.v
+  const pPhone = scenario.phoneProbability ?? show.crowd.phoneProbability.v
+  const facing = stageCenterOf(show)
+  // 자세와 관계없이 사람마다 난수를 같은 개수만큼 쓴다(휴대폰 비율을 바꿔도 키·기립이 그대로)
+  const phoneOf = (x: number, z: number, crown: number) => {
+    const on = rng.next() < pPhone
+    const side: 1 | -1 = rng.next() < 0.5 ? 1 : -1
+    const raise = rng.within(BODY.phone.raise.v, BODY.phone.raise.err)
+    return on ? phonePose(x, z, crown, facing, side, raise) : null
+  }
   const female = show.crowd.femaleRatio.v
   const heightOf = () => {
     const d = rng.next() < female ? HEIGHT_DIST.female : HEIGHT_DIST.male
@@ -391,13 +425,13 @@ export function sampleCrowd(
     if (isMe(s)) continue
     const posture: Posture = rng.next() < pStand ? 'stand' : 'sit'
     const crown = crownY({ height: heightOf(), posture, floorY: s.pos.y, seatHeight: s.seatHeight })
-    people.push({ x: s.pos.x, z: s.pos.z, floorY: s.pos.y, crown, posture, stick: rng.next() < pStick })
+    people.push({ x: s.pos.x, z: s.pos.z, floorY: s.pos.y, crown, posture, phone: phoneOf(s.pos.x, s.pos.z, crown) })
   }
   for (const z of zones) {
     for (const p of standingPositions(z.geom, z.density, rng)) {
       if (Math.hypot(p.x - me.floor.x, p.z - me.floor.z) < 0.35) continue
       const crown = crownY({ height: heightOf(), posture: 'stand', floorY: p.y, seatHeight: 0 })
-      people.push({ x: p.x, z: p.z, floorY: p.y, crown, posture: 'stand', stick: rng.next() < pStick })
+      people.push({ x: p.x, z: p.z, floorY: p.y, crown, posture: 'stand', phone: phoneOf(p.x, p.z, crown) })
     }
   }
   return people

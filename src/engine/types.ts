@@ -128,8 +128,8 @@ export interface ShowConfig {
     standingProbability: Est
     /** 여성 비율 */
     femaleRatio: Est
-    /** 응원봉을 드는 확률 */
-    lightstickProbability: Est
+    /** 휴대폰으로 찍는(팔을 든) 관객 비율 */
+    phoneProbability: Est
   }
   dataGrade: 'S' | 'A' | 'B' | 'C' | 'D'
   notes?: string[]

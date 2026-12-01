@@ -15,8 +15,11 @@ export const BODY = {
   torsoRadius: 0.2,
   /** 정수리 → 어깨 */
   crownToShoulder: 0.27,
-  /** 응원봉 길이 */
-  lightstick: 0.4,
+  /**
+   * 휴대폰으로 찍는 자세(설계 2026-12-01 5-2절). 팔 = 어깨→손 원기둥, 휴대폰 = 손 위치의 세로 원기둥 근사 [추정]
+   * 손: 몸 앞(무대 쪽) forward m, 옆 side m, 정수리 + raise m [가설 0.10 ± 0.15]
+   */
+  phone: { armRadius: 0.045, radius: 0.04, height: 0.155, forward: 0.3, side: 0.15, shoulderSide: 0.17, raise: { v: 0.1, err: 0.15 } },
 }
 
 export type Posture = 'sit' | 'stand'

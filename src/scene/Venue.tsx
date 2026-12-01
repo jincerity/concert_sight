@@ -2,11 +2,12 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import { ZERO_DELTA, type BlockDelta } from '../engine/layout'
 import type { ArcBlock, SeatBlock, VenueConfig } from '../engine/types'
+import type { Theme } from './theme'
 
 const DEG = Math.PI / 180
 
 /** 원호 스탠드: 열마다 계단 면(윗면 + 앞면)을 만든다. 계산과 같은 샘플 오차(d)를 적용한다 */
-function ArcStand({ b, d }: { b: ArcBlock; d: BlockDelta }) {
+function ArcStand({ b, d, color }: { b: ArcBlock; d: BlockDelta; color: string }) {
   const geom = useMemo(() => {
     const cx = b.center.x.v + d.dx
     const cz = b.center.z.v + d.dz
@@ -37,8 +38,8 @@ function ArcStand({ b, d }: { b: ArcBlock; d: BlockDelta }) {
     return mergeGeometries(geoms)
   }, [b, d])
   return (
-    <mesh geometry={geom} receiveShadow>
-      <meshStandardMaterial color="#1a1f2c" roughness={0.9} side={THREE.DoubleSide} />
+    <mesh geometry={geom}>
+      <meshStandardMaterial color={color} roughness={0.9} side={THREE.DoubleSide} />
     </mesh>
   )
 }
@@ -62,33 +63,33 @@ function mergeGeometries(list: THREE.BufferGeometry[]) {
   return out
 }
 
-function Stands({ blocks, deltas }: { blocks: SeatBlock[]; deltas?: Map<string, BlockDelta> }) {
+function Stands({ blocks, deltas, color }: { blocks: SeatBlock[]; deltas?: Map<string, BlockDelta>; color: string }) {
   return (
     <group>
       {blocks.filter((b): b is ArcBlock => b.kind === 'arc').map((b) => (
-        <ArcStand key={b.id} b={b} d={deltas?.get(b.id) ?? ZERO_DELTA} />
+        <ArcStand key={b.id} b={b} d={deltas?.get(b.id) ?? ZERO_DELTA} color={color} />
       ))}
     </group>
   )
 }
 
-export function Venue({ venue, deltas }: { venue: VenueConfig; deltas?: Map<string, BlockDelta> }) {
+export function Venue({ venue, deltas, theme }: { venue: VenueConfig; deltas?: Map<string, BlockDelta>; theme: Theme }) {
   const { width, depth, centerZ } = venue.shell
   return (
     <group>
       {/* 바닥(플로어 덮개) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, centerZ]} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, centerZ]}>
         <planeGeometry args={[width, depth]} />
-        <meshStandardMaterial color="#0d1017" roughness={0.95} />
+        <meshStandardMaterial color={theme.ground} roughness={0.95} />
       </mesh>
       {venue.type === 'stadium' && (
         // 트랙
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, centerZ]}>
           <ringGeometry args={[44, 50, 96]} />
-          <meshStandardMaterial color="#2a1416" roughness={1} />
+          <meshStandardMaterial color={theme.track} roughness={1} />
         </mesh>
       )}
-      <Stands blocks={venue.fixedBlocks} deltas={deltas} />
+      <Stands blocks={venue.fixedBlocks} deltas={deltas} color={theme.stand} />
     </group>
   )
 }

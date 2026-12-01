@@ -67,6 +67,49 @@ export function segmentHitsCylinder(
   return Math.max(yA, yB) >= y0 && Math.min(yA, yB) <= y1
 }
 
+/** 두 선분 사이 최단 거리(가장 가까운 두 점, Ericson 'Real-Time Collision Detection' 5.1.9) */
+export function segmentSegmentDistance(p0: Vec3, p1: Vec3, q0: Vec3, q1: Vec3): number {
+  const d1 = { x: p1.x - p0.x, y: p1.y - p0.y, z: p1.z - p0.z }
+  const d2 = { x: q1.x - q0.x, y: q1.y - q0.y, z: q1.z - q0.z }
+  const r = { x: p0.x - q0.x, y: p0.y - q0.y, z: p0.z - q0.z }
+  const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z
+  const a = dot(d1, d1)
+  const e = dot(d2, d2)
+  const f = dot(d2, r)
+  const clamp = (v: number) => Math.min(1, Math.max(0, v))
+  let s: number
+  let t: number
+  if (a < 1e-12 && e < 1e-12) {
+    s = 0
+    t = 0
+  } else if (a < 1e-12) {
+    s = 0
+    t = clamp(f / e)
+  } else {
+    const c = dot(d1, r)
+    if (e < 1e-12) {
+      t = 0
+      s = clamp(-c / a)
+    } else {
+      const b = dot(d1, d2)
+      const denom = a * e - b * b
+      s = denom > 1e-12 ? clamp((b * f - c * e) / denom) : 0
+      t = (b * s + f) / e
+      if (t < 0) {
+        t = 0
+        s = clamp(-c / a)
+      } else if (t > 1) {
+        t = 1
+        s = clamp((b - c) / a)
+      }
+    }
+  }
+  const dx = p0.x + d1.x * s - (q0.x + d2.x * t)
+  const dy = p0.y + d1.y * s - (q0.y + d2.y * t)
+  const dz = p0.z + d1.z * s - (q0.z + d2.z * t)
+  return Math.sqrt(dx * dx + dy * dy + dz * dz)
+}
+
 /** 선분과 축 정렬 상자의 교차 여부(슬랩 방식) */
 export function segmentHitsBox(p0: Vec3, p1: Vec3, min: Vec3, max: Vec3, tMax = 0.999): boolean {
   let t0 = 1e-6
