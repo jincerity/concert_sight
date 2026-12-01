@@ -36,21 +36,39 @@ function gridSeats(b: GridBlock): Seat[] {
 }
 
 /** 원호 블록: 각 열의 반지름에 맞춰 좌석 수를 정한다 */
+export function arcAxes(b: ArcBlock, radius: number, extensionDelta = 0) {
+  const e = b.extension
+  const extra = e ? e.length.v + extensionDelta : 0
+  return { x: radius + (e?.axis === 'x' ? extra : 0), z: radius + (e?.axis === 'z' ? extra : 0) }
+}
+
 function arcSeats(b: ArcBlock): Seat[] {
   const out: Seat[] = []
   const span = (b.endDeg.v - b.startDeg.v) * DEG
   for (let r = 0; r < b.rows; r++) {
     const radius = b.radius.v + r * b.rowPitch.v
-    const n = Math.max(1, Math.floor((Math.abs(span) * radius) / b.seatPitch.v))
+    const axes = arcAxes(b, radius)
+    const steps = 64
+    const cumulative = [0]
+    for (let j = 0; j < steps; j++) {
+      const angle = b.startDeg.v * DEG + span * (j + .5) / steps
+      cumulative.push(cumulative[j] + Math.abs(span) / steps * Math.hypot(axes.x * Math.cos(angle), axes.z * Math.sin(angle)))
+    }
+    const length = b.extension ? cumulative[steps] : Math.abs(span) * radius
+    const n = Math.max(1, Math.floor(length / b.seatPitch.v))
+    let segment = 0
     for (let i = 0; i < n; i++) {
-      const a = b.startDeg.v * DEG + span * ((i + 0.5) / n)
+      const distance = (i + .5) * length / n
+      while (segment < steps - 1 && cumulative[segment + 1] < distance) segment++
+      const fraction = b.extension ? (segment + (distance - cumulative[segment]) / (cumulative[segment + 1] - cumulative[segment])) / steps : (i + .5) / n
+      const a = b.startDeg.v * DEG + span * fraction
       out.push({
         blockId: b.id,
         label: b.label,
         row: b.numbering.rowStart + r,
         rowIndex: r,
         number: seatNumber(i, n, b.numbering),
-        pos: { x: b.center.x.v + radius * Math.sin(a), y: b.floorY.v + r * b.riser.v, z: b.center.z.v + radius * Math.cos(a) },
+        pos: { x: b.center.x.v + axes.x * Math.sin(a), y: b.floorY.v + r * b.riser.v, z: b.center.z.v + axes.z * Math.cos(a) },
         seatHeight: b.seatHeight.v,
       })
     }
@@ -93,6 +111,7 @@ export interface BlockDelta {
   dRowPitch: number
   dSeatHeight: number
   dRotDeg: number
+  dExtension?: number
   dRadius: number
   seatPitchScale: number
 }
@@ -131,6 +150,7 @@ export function sampleBlockDeltas(blocks: SeatBlock[], rng: Rng): Map<string, Bl
         dz: pickDelta(b.center.z, rng),
         dRotDeg: (dStart + dEnd) / 2,
         dRadius: pickDelta(b.radius, rng),
+        dExtension: b.extension ? pickDelta(b.extension.length, rng) : 0,
         seatPitchScale: 1,
       })
     }
@@ -164,10 +184,12 @@ export function perturbSeat(seat: Seat, block: SeatBlock | undefined, d: BlockDe
   }
   const vx = seat.pos.x - block.center.x.v
   const vz = seat.pos.z - block.center.z.v
-  const a = Math.atan2(vx, vz) + d.dRotDeg * DEG
-  const r = Math.hypot(vx, vz) + d.dRadius + seat.rowIndex * d.dRowPitch
+  const radius = block.radius.v + seat.rowIndex * block.rowPitch.v
+  const nominal = arcAxes(block, radius)
+  const a = Math.atan2(vx / nominal.x, vz / nominal.z) + d.dRotDeg * DEG
+  const axes = arcAxes(block, radius + d.dRadius + seat.rowIndex * d.dRowPitch, d.dExtension)
   return {
-    pos: { x: block.center.x.v + d.dx + r * Math.sin(a), y, z: block.center.z.v + d.dz + r * Math.cos(a) },
+    pos: { x: block.center.x.v + d.dx + axes.x * Math.sin(a), y, z: block.center.z.v + d.dz + axes.z * Math.cos(a) },
     seatHeight,
   }
 }
@@ -209,14 +231,25 @@ export function standingPoint(z: StandingZone | ZoneGeom, depthFraction: number,
 
 /** 스탠딩 관객 위치를 밀도에 맞춰 흔들린 격자로 배치한다. 밀도 0 이하면 빈 구역 */
 export function standingPositions(z: ZoneGeom, density: number, rng: Rng): Vec3[] {
+  const points: Vec3[] = []
+  visitStandingPositions(z, density, rng, (x, y, z) => points.push({ x, y, z }))
+  return points
+}
+
+/** 위치 흔들림의 난수 구간을 먼저 예약한다. 콜백이 자세·키 난수를 써도 기존의 2단계 추첨 순서와 같다. */
+export function visitStandingPositions(z: ZoneGeom, density: number, rng: Rng, visit: (x: number, y: number, z: number) => void) {
   if (!Number.isFinite(density)) throw new Error(`스탠딩 밀도가 유한한 수가 아닙니다: ${z.id}`)
-  if (density <= 0) return []
+  if (density <= 0) return
   const spacing = 1 / Math.sqrt(density)
-  const out: Vec3[] = []
-  for (let zz = z.z - z.d / 2 + spacing / 2; zz < z.z + z.d / 2; zz += spacing) {
-    for (let xx = z.x - z.w / 2 + spacing / 2; xx < z.x + z.w / 2; xx += spacing) {
-      out.push({ x: xx + (rng.next() - 0.5) * spacing * 0.6, y: z.floorY, z: zz + (rng.next() - 0.5) * spacing * 0.6 })
-    }
+  const axis = (center: number, length: number) => {
+    const values: number[] = []
+    for (let v = center - length / 2 + spacing / 2; v < center + length / 2; v += spacing) values.push(v)
+    return values
   }
-  return out
+  const xs = axis(z.x, z.w), zs = axis(z.z, z.d)
+  const jitter = rng.uniformCopy()
+  rng.skip(2 * xs.length * zs.length)
+  for (const zz of zs) for (const xx of xs) {
+    visit(xx + (jitter.next() - .5) * spacing * .6, z.floorY, zz + (jitter.next() - .5) * spacing * .6)
+  }
 }

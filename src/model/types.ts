@@ -13,7 +13,7 @@ export interface Venue {
   /** 외형 제작 단계: 1 대표 공연장(Blender 특징 모델), 2 형태 생성기, 3 방+무대 단+기둥 */
   tier: 1 | 2 | 3
   /** 시각 표현용 바닥(그라운드)과 트랙 */
-  ground: { width: number; depth: number; track?: { inner: number; outer: number } }
+  ground: { width: number; depth: number; track?: { inner: number; outer: number; straightHalf?: Est } }
   /** 고정 객석 구역 */
   sections: SeatBlock[]
   /** 지붕 기둥·소극장 기둥처럼 공연과 무관한 영구 가림체 */

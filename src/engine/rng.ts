@@ -26,7 +26,8 @@ export function createRng(seed: number) {
   /** 값 ± 오차 범위 안에서 균등 샘플 */
   const within = (v: number, err: number) => v + (next() * 2 - 1) * err
   const skip = (count: number) => { a = (a + Math.imul(0x6d2b79f5, count)) >>> 0 }
-  return { skip, next, normal, within }
+  const uniformCopy = () => createRng(a)
+  return { uniformCopy, skip, next, normal, within }
 }
 
 export type Rng = ReturnType<typeof createRng>

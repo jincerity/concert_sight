@@ -1,7 +1,7 @@
 // 가시성 계산 (기획 7-2(3)·(4)). 화면(3D)과 같은 설정값을 쓴다.
 import { BODY, HEIGHT_DIST, crownY, eyeY, type Posture } from './body'
 import { segmentHitsBox, segmentHitsCylinder, segmentHitsEllipsoid, segmentSegmentDistance } from './geometry'
-import { nominalZone, perturbSeat, sampleBlockDeltas, sampleZone, seatKey, standingPositions, type BlockDelta, type ZoneGeom } from './layout'
+import { nominalZone, perturbSeat, sampleBlockDeltas, sampleZone, seatKey, visitStandingPositions, type BlockDelta, type ZoneGeom } from './layout'
 import { createRng, type Rng } from './rng'
 import type { Box, Seat, SeatBlock, ShowConfig, StandingZone, Vec3 } from './types'
 
@@ -265,6 +265,7 @@ function personBlocks(eye: Vec3, p: Vec3, q: Person) {
   const hc = { x: q.x, y: q.crown - BODY.head.ry, z: q.z }
   if (segmentHitsEllipsoid(eye, p, hc, BODY.head.rx, BODY.head.ry, BODY.head.rz)) return true
   const shoulder = q.crown - BODY.crownToShoulder
+  if (segmentHitsCylinder(eye, p, q.x, q.z, BODY.neckRadius, shoulder, hc.y)) return true
   if (segmentHitsCylinder(eye, p, q.x, q.z, BODY.torsoRadius, q.floorY, shoulder)) return true
   if (q.phone) {
     const P = BODY.phone
@@ -276,6 +277,10 @@ function personBlocks(eye: Vec3, p: Vec3, q: Person) {
 }
 
 function ratio(eye: Vec3, targets: Target[], grid: PeopleGrid, boxes: ReturnType<typeof boxBounds>[]) {
+  // 눈과 대상 묶음 전체보다 위·아래에 있는 지붕과 장비는 어느 광선과도 만나지 않는다.
+  let low = eye.y, high = eye.y
+  for (const t of targets) { low = Math.min(low, t.p.y); high = Math.max(high, t.p.y) }
+  const candidates = boxes.filter(box => box.min.y <= high && box.max.y >= low)
   let vis = 0
   let tot = 0
   for (const t of targets) {
@@ -284,7 +289,7 @@ function ratio(eye: Vec3, targets: Target[], grid: PeopleGrid, boxes: ReturnType
       continue
     }
     tot += t.w
-    if (boxes.some((box) => segmentHitsBox(eye, t.p, box.min, box.max))) continue
+    if (candidates.some((box) => segmentHitsBox(eye, t.p, box.min, box.max))) continue
     if (!grid.blocksRay(eye, t.p, PERSON_PAD)) vis += t.w
   }
   return tot > 0 ? vis / tot : 0
@@ -353,8 +358,9 @@ function maxSeatShift(b: SeatBlock): number {
     const pitch = (b.seatsPerRow / 2 + 1) * b.seatPitch.err
     return pos + rows + pitch + b.rotationDeg.err * DEG * extent
   }
-  const extent = b.radius.v + b.radius.err + b.rows * (b.rowPitch.v + b.rowPitch.err)
-  return pos + rows + b.radius.err + Math.max(b.startDeg.err, b.endDeg.err) * DEG * extent
+  const extra = b.extension?.length
+  const extent = (extra ? extra.v + extra.err : 0) + b.radius.v + b.radius.err + b.rows * (b.rowPitch.v + b.rowPitch.err)
+  return pos + rows + (extra?.err ?? 0) + b.radius.err + Math.max(b.startDeg.err, b.endDeg.err) * DEG * extent
 }
 
 /**
@@ -421,17 +427,16 @@ export function sampleCrowd(
     people.push({ x: s.pos.x, z: s.pos.z, floorY: s.pos.y, crown, posture, phone: phoneOf(s.pos.x, s.pos.z, crown) })
   }
   for (const z of zones) {
-    for (const p of standingPositions(z.geom, z.density, rng)) {
-      if (Math.hypot(p.x - me.floor.x, p.z - me.floor.z) < 0.35) continue
+    visitStandingPositions(z.geom, z.density, rng, (x, y, z) => {
+      if ((x - me.floor.x) ** 2 + (z - me.floor.z) ** 2 < .35 ** 2) return
       const height = heightOf()
-      if (bounds && (p.x < bounds.minX || p.x > bounds.maxX || p.z < bounds.minZ || p.z > bounds.maxZ)) {
-        // 다음 사람의 난수·정규분포 여분값을 전체 3D 재현과 일치시킨다.
+      if (bounds && (x < bounds.minX || x > bounds.maxX || z < bounds.minZ || z > bounds.maxZ)) {
         rng.skip(3)
-        continue
+        return
       }
-      const crown = crownY({ height, posture: 'stand', floorY: p.y, seatHeight: 0 })
-      people.push({ x: p.x, z: p.z, floorY: p.y, crown, posture: 'stand', phone: phoneOf(p.x, p.z, crown) })
-    }
+      const crown = crownY({ height, posture: 'stand', floorY: y, seatHeight: 0 })
+      people.push({ x, z, floorY: y, crown, posture: 'stand', phone: phoneOf(x, z, crown) })
+    })
   }
   return people
 }

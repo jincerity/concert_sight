@@ -7,7 +7,7 @@ import type { Facing, Layout, Production, ShowMeta, Venue } from './types'
 const E = (v: number, err = 0) => ({ v, err, prov: 'estimated' as const })
 
 const arc: ArcBlock = {
-  kind: 'arc', id: 'N', label: 'N', center: { x: E(0, 1), z: E(0, 2) }, radius: E(50), startDeg: E(-40), endDeg: E(40), rows: 3,
+  kind: 'arc', extension: { axis: 'z', length: E(32, 3) }, id: 'N', label: 'N', center: { x: E(0, 1), z: E(0, 2) }, radius: E(50), startDeg: E(-40), endDeg: E(40), rows: 3,
   seatPitch: E(0.5), rowPitch: E(0.85), floorY: E(1.2), riser: E(0.4), seatHeight: E(0.42), numbering: { rowStart: 1, seatStart: 1, dir: 'L2R' },
 }
 const grid: GridBlock = {

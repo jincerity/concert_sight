@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { ZERO_DELTA, type BlockDelta } from '../engine/layout'
+import { arcAxes, ZERO_DELTA, type BlockDelta } from '../engine/layout'
 import type { ArcBlock, SeatBlock, StandingZone } from '../engine/types'
 import type { ComposedShow } from '../model/types'
 import type { Theme } from './theme'
@@ -19,49 +19,103 @@ function ArcStand({ b, d, color }: { b: ArcBlock; d: BlockDelta; color: string }
     const start = b.startDeg.v + d.dRotDeg
     const span = b.endDeg.v - b.startDeg.v
     const segs = Math.max(8, Math.round(span / 2))
-    const geoms: THREE.BufferGeometry[] = []
-    for (let r = 0; r < b.rows; r++) {
-      const inner = radius + r * pitch - pitch * 0.45
-      const outer = inner + pitch
-      const y = floorY + r * riserH
-      const tread = new THREE.RingGeometry(inner, outer, segs, 1, (start - 90) * DEG, span * DEG)
-      tread.rotateX(-Math.PI / 2)
-      tread.translate(cx, y, cz)
-      geoms.push(tread)
-      const riser = new THREE.CylinderGeometry(inner, inner, Math.max(0.01, riserH), segs, 1, true, start * DEG, span * DEG)
-      riser.translate(cx, y - riserH / 2, cz)
-      geoms.push(riser)
+    const positions: number[] = []
+    const colors: number[] = []
+    // 각 열의 발밑과 계단을 같은 타원 방정식으로 만든다. 층 사이 띠와 외벽도 같은 단면을 따른다.
+    const strip = (ra: number, ya: number, rb: number, yb: number, shade: number) => {
+      const a = arcAxes(b, ra, d.dExtension)
+      const bb = arcAxes(b, rb, d.dExtension)
+      const point = (rx: number, rz: number, y: number, j: number) => {
+        const theta = (start + span * j / segs) * DEG
+        return [cx + rx * Math.sin(theta), y, cz + rz * Math.cos(theta)]
+      }
+      for (let j = 0; j < segs; j++) {
+        const v = point(a.x, a.z, ya, j), w = point(bb.x, bb.z, yb, j)
+        const vn = point(a.x, a.z, ya, j + 1), wn = point(bb.x, bb.z, yb, j + 1)
+        positions.push(...v, ...w, ...wn, ...v, ...wn, ...vn)
+        for (let n = 0; n < 6; n++) colors.push(shade, shade, shade)
+      }
     }
-    // 스탠드 아래를 막는 받침
-    const base = new THREE.CylinderGeometry(radius - pitch * 0.45, radius - pitch * 0.45, Math.max(0.01, floorY), 48, 1, true, start * DEG, span * DEG)
-    base.translate(cx, floorY / 2, cz)
-    geoms.push(base)
-    return mergeGeometries(geoms)
+    const inner = radius - pitch * .45
+    const outer = inner + b.rows * pitch
+    const top = floorY + (b.rows - 1) * riserH
+    for (let row = 0; row < b.rows; row++) {
+      const r = inner + row * pitch, y = floorY + row * riserH
+      strip(r, y, r + pitch, y, 1)
+      strip(r, y - riserH, r, y, .72)
+    }
+    strip(inner, Math.max(0, floorY - 2.3), inner, floorY, .5)
+    strip(inner - .12, floorY - .38, inner - .12, floorY - .12, 1.45)
+    strip(outer, top, outer + 1.3, top, .87)
+    strip(outer + 1.3, top, outer + 1.3, 0, .67)
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    g.computeVertexNormals()
+    return g
   }, [b, d])
   return (
     <mesh geometry={geom} castShadow receiveShadow>
-      <meshStandardMaterial color={color} roughness={0.9} side={THREE.DoubleSide} />
+      <meshStandardMaterial color={color} vertexColors roughness={0.9} side={THREE.DoubleSide} />
     </mesh>
   )
 }
 
-function mergeGeometries(list: THREE.BufferGeometry[]) {
-  const nonIndexed = list.map((g) => (g.index ? g.toNonIndexed() : g))
-  let count = 0
-  for (const g of nonIndexed) count += g.attributes.position.count
-  const pos = new Float32Array(count * 3)
-  const nor = new Float32Array(count * 3)
-  let o = 0
-  for (const g of nonIndexed) {
+/** 평행한 직선 두 개와 반원 두 개를 연결한 육상 트랙. 레인 선도 같은 곡선을 쓴다. */
+function RunningTrack({ inner, outer, straight, theme }: { inner: number; outer: number; straight: number; theme: Theme }) {
+  const geometry = useMemo(() => {
+    const positions: number[] = [], colors: number[] = []
+    const band = (r0: number, r1: number, y: number, color: THREE.Color) => {
+      const loop = (r: number) => {
+        const points: number[][] = []
+        for (const sign of [1, -1]) for (let i = 0; i <= 64; i++) {
+          const a = i * Math.PI / 64
+          points.push([sign * r * Math.cos(a), y, sign * (straight + r * Math.sin(a))])
+        }
+        return points
+      }
+      const a = loop(r0), b = loop(r1)
+      for (let i = 0; i < a.length; i++) {
+        const j = (i + 1) % a.length
+        positions.push(...a[i], ...b[j], ...b[i], ...a[i], ...a[j], ...b[j])
+        for (let n = 0; n < 6; n++) colors.push(color.r, color.g, color.b)
+      }
+    }
+    band(inner, outer, -.008, new THREE.Color(theme.track))
+    for (let i = 0; i <= 8; i++) {
+      const r = inner + (outer - inner) * i / 8
+      band(r - .045, r + .045, -.006, new THREE.Color(theme.id === 'day' ? '#ecd2ba' : '#a59897'))
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
     g.computeVertexNormals()
-    pos.set(g.attributes.position.array as Float32Array, o * 3)
-    nor.set(g.attributes.normal.array as Float32Array, o * 3)
-    o += g.attributes.position.count
-  }
-  const out = new THREE.BufferGeometry()
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
-  return out
+    return g
+  }, [inner, outer, straight, theme])
+  return <mesh geometry={geometry} receiveShadow><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={.94} /></mesh>
+}
+
+function FieldCover({ theme }: { theme: Theme }) {
+  const texture = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 128
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = '#eeeae0'
+    ctx.fillRect(0, 0, 128, 128)
+    ctx.strokeStyle = '#c7c7bf'
+    ctx.strokeRect(.5, .5, 127, 127)
+    ctx.strokeRect(.5, 63.5, 127, 64)
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.wrapS = t.wrapT = THREE.RepeatWrapping
+    t.repeat.set(20, 24)
+    t.anisotropy = 4
+    return t
+  }, [])
+  return <mesh position={[0, -.004, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+    <planeGeometry args={[74, 114]} />
+    <meshStandardMaterial map={texture} color={theme.ground} roughness={.85} />
+  </mesh>
 }
 
 function Stands({ blocks, deltas, color }: { blocks: SeatBlock[]; deltas?: Map<string, BlockDelta>; color: string }) {
@@ -113,16 +167,12 @@ export function Venue({ show, deltas, theme }: { show: ComposedShow; deltas?: Ma
     <group>
       <group position={[vt.x, 0, vt.z]} rotation={[0, (vt.rotationYDeg * Math.PI) / 180, 0]}>
         {/* 바닥(그라운드 덮개) */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]} receiveShadow>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.045, 0]} receiveShadow>
           <planeGeometry args={[width, depth]} />
-          <meshStandardMaterial color={theme.ground} roughness={0.95} />
+          <meshStandardMaterial color={theme.id === 'day' ? '#abb8ac' : '#58636d'} roughness={0.95} />
         </mesh>
-        {track && (
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} receiveShadow>
-            <ringGeometry args={[track.inner, track.outer, 96]} />
-            <meshStandardMaterial color={theme.track} roughness={1} />
-          </mesh>
-        )}
+        {track && <RunningTrack inner={track.inner} outer={track.outer} straight={track.straightHalf?.v ?? 0} theme={theme} />}
+        {venue.id === 'goyang-stadium' && <FieldCover theme={theme} />}
       </group>
       <Stands blocks={[...show.sections, ...show.closedSections]} deltas={deltas} color={theme.stand} />
       {show.config.standingZones.map((z) => (

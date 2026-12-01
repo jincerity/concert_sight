@@ -41,6 +41,7 @@ function moveBlock(b: SeatBlock, t: ReturnType<typeof venueToStage>): SeatBlock 
   const a: ArcBlock = {
     ...b,
     center: c,
+    extension: b.extension && t.quarter ? { ...b.extension, axis: b.extension.axis === 'z' ? 'x' : 'z' } : b.extension,
     startDeg: { ...b.startDeg, v: t.angleDeg(b.startDeg.v) },
     endDeg: { ...b.endDeg, v: t.angleDeg(b.endDeg.v) },
   }

@@ -13,6 +13,8 @@ export const BODY = {
   head: { rx: 0.08, rz: 0.1, ry: 0.115 },
   /** 몸통 원기둥 반지름(어깨폭 약 0.42m의 절반) [추정] */
   torsoRadius: 0.2,
+  /** 어깨와 머리 사이의 목을 잇는 원기둥 반지름(m) [추정] */
+  neckRadius: 0.045,
   /** 정수리 → 어깨 */
   crownToShoulder: 0.27,
   /**

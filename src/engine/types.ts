@@ -46,6 +46,8 @@ export interface ArcBlock {
   id: string
   label: string
   center: { x: Est; z: Est }
+  /** 타원 장축에 더하는 길이. 무대 방향이 90°이면 축을 맞바꾼다. */
+  extension?: { axis: 'x' | 'z'; length: Est }
   /** 1열 반지름 */
   radius: Est
   /** 시작·끝 각도(도). 0° = +Z 방향, 시계 방향(+X 쪽)으로 증가 */
@@ -89,7 +91,7 @@ export interface Box {
   /** 바닥 높이(기본 0) */
   y?: Est
   /** 화면 표현 힌트(엔진은 쓰지 않음). 모양은 항상 이 상자 안에 그린다 */
-  look?: 'statue' | 'ruins'
+  look?: 'statue' | 'ruins' | 'rig' | 'board' | 'membrane' | 'mast'
 }
 
 export interface Screen {
