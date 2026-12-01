@@ -94,23 +94,23 @@ export function StageKit({ show }: { show: SampledShow }) {
   return (
     <group>
       {show.structures.map((s) => {
-        const y0 = s.y ?? 0
+        const y0 = s.yv
         const color = s.kind === 'stage' || s.kind === 'runway' ? '#151a26' : s.kind === 'wall' ? '#0b0d13' : '#1c2130'
         return (
           <group key={s.id}>
-            <mesh position={[s.x, y0 + s.hv / 2, s.z]} castShadow receiveShadow>
+            <mesh position={[s.xv, y0 + s.hv / 2, s.zv]} castShadow receiveShadow>
               <boxGeometry args={[s.wv, s.hv, s.dv]} />
               <meshStandardMaterial color={color} roughness={0.7} metalness={0.2} />
             </mesh>
             {(s.kind === 'stage' || s.kind === 'runway') && (
               // 무대 가장자리 조명 띠
-              <mesh position={[s.x, y0 + s.hv - 0.05, s.z + s.dv / 2 + 0.02]}>
+              <mesh position={[s.xv, y0 + s.hv - 0.05, s.zv + s.dv / 2 + 0.02]}>
                 <boxGeometry args={[s.wv, 0.08, 0.04]} />
                 <meshBasicMaterial color="#9fd3ff" toneMapped={false} />
               </mesh>
             )}
             {s.kind === 'delay' && (
-              <mesh position={[s.x, y0 + s.hv - 1.2, s.z + s.dv / 2 + 0.05]}>
+              <mesh position={[s.xv, y0 + s.hv - 1.2, s.zv + s.dv / 2 + 0.05]}>
                 <boxGeometry args={[s.wv * 0.9, 2, 0.1]} />
                 <meshStandardMaterial color="#232838" />
               </mesh>
@@ -124,13 +124,13 @@ export function StageKit({ show }: { show: SampledShow }) {
       {main && (
         <>
           {/* 무대 위 트러스 */}
-          <mesh position={[main.x, main.hv + 14, main.z]}>
+          <mesh position={[main.xv, main.yv + main.hv + 14, main.zv]}>
             <boxGeometry args={[main.wv + 2, 0.5, 0.5]} />
             <meshStandardMaterial color="#2a2f3d" metalness={0.6} roughness={0.4} />
           </mesh>
-          <Beams x0={main.x - main.wv / 2 + 1} x1={main.x + main.wv / 2 - 1} y={main.hv + 14} z={main.z} />
-          <pointLight position={[main.x, main.hv + 6, main.z + 4]} intensity={60} distance={40} color="#7fb8ff" />
-          <pointLight position={[main.x, main.hv + 10, main.z + 16]} intensity={120} distance={70} color="#ffd9f1" />
+          <Beams x0={main.xv - main.wv / 2 + 1} x1={main.xv + main.wv / 2 - 1} y={main.yv + main.hv + 14} z={main.zv} />
+          <pointLight position={[main.xv, main.yv + main.hv + 6, main.zv + 4]} intensity={60} distance={40} color="#7fb8ff" />
+          <pointLight position={[main.xv, main.yv + main.hv + 10, main.zv + 16]} intensity={120} distance={70} color="#ffd9f1" />
         </>
       )}
     </group>

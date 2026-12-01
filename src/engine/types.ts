@@ -24,9 +24,9 @@ export interface GridBlock {
   id: string
   label: string
   /** 1열 중앙 좌석의 바닥 위치 */
-  origin: { x: number; z: number }
+  origin: { x: Est; z: Est }
   /** 블록 회전(도). 0이면 열이 +Z 방향(무대에서 멀어지는 쪽)으로 늘어남 */
-  rotationDeg: number
+  rotationDeg: Est
   rows: number
   seatsPerRow: number
   seatPitch: Est
@@ -45,12 +45,12 @@ export interface ArcBlock {
   kind: 'arc'
   id: string
   label: string
-  center: { x: number; z: number }
+  center: { x: Est; z: Est }
   /** 1열 반지름 */
-  radius: number
+  radius: Est
   /** 시작·끝 각도(도). 0° = +Z 방향, 시계 방향(+X 쪽)으로 증가 */
-  startDeg: number
-  endDeg: number
+  startDeg: Est
+  endDeg: Est
   rows: number
   seatPitch: Est
   rowPitch: Est
@@ -67,10 +67,10 @@ export interface StandingZone {
   id: string
   label: string
   /** 중심과 크기 */
-  x: number
-  z: number
-  w: number
-  d: number
+  x: Est
+  z: Est
+  w: Est
+  d: Est
   floorY: Est
   /** 1m²당 인원 */
   density: Est
@@ -80,25 +80,25 @@ export interface Box {
   id: string
   kind: 'stage' | 'runway' | 'console' | 'delay' | 'wall' | 'speaker'
   /** 바닥 중심 위치 */
-  x: number
-  z: number
+  x: Est
+  z: Est
   w: Est
   d: Est
   h: Est
   /** 바닥 높이(기본 0) */
-  y?: number
+  y?: Est
 }
 
 export interface Screen {
   id: string
   /** 화면 중심 */
-  x: number
+  x: Est
   y: Est
-  z: number
+  z: Est
   w: Est
   h: Est
   /** 화면이 바라보는 방향(도). 0 = +Z(객석 정면) */
-  yawDeg: number
+  yawDeg: Est
 }
 
 export interface VenueConfig {
@@ -139,6 +139,8 @@ export interface Seat {
   blockId: string
   label: string
   row: number
+  /** 블록 안에서 앞에서부터 센 열 순서(0부터). 단차 오차를 전파할 때 쓴다 */
+  rowIndex: number
   number: number
   /** 좌석 바닥 위치 */
   pos: Vec3

@@ -1,31 +1,41 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
+import { ZERO_DELTA, type BlockDelta } from '../engine/layout'
 import type { ArcBlock, SeatBlock, VenueConfig } from '../engine/types'
 
 const DEG = Math.PI / 180
 
-/** 원호 스탠드: 열마다 계단 면(윗면 + 앞면)을 만든다 */
-function ArcStand({ b }: { b: ArcBlock }) {
+/** 원호 스탠드: 열마다 계단 면(윗면 + 앞면)을 만든다. 계산과 같은 샘플 오차(d)를 적용한다 */
+function ArcStand({ b, d }: { b: ArcBlock; d: BlockDelta }) {
   const geom = useMemo(() => {
+    const cx = b.center.x.v + d.dx
+    const cz = b.center.z.v + d.dz
+    const radius = b.radius.v + d.dRadius
+    const pitch = b.rowPitch.v + d.dRowPitch
+    const riserH = b.riser.v + d.dRiser
+    const floorY = b.floorY.v + d.dy
+    const start = b.startDeg.v + d.dRotDeg
+    const span = b.endDeg.v - b.startDeg.v
+    const segs = Math.max(8, Math.round(span / 2))
     const geoms: THREE.BufferGeometry[] = []
     for (let r = 0; r < b.rows; r++) {
-      const inner = b.radius + r * b.rowPitch.v - b.rowPitch.v * 0.45
-      const outer = inner + b.rowPitch.v
-      const y = b.floorY.v + r * b.riser.v
-      const tread = new THREE.RingGeometry(inner, outer, Math.max(8, Math.round((b.endDeg - b.startDeg) / 2)), 1, (b.startDeg - 90) * DEG, (b.endDeg - b.startDeg) * DEG)
+      const inner = radius + r * pitch - pitch * 0.45
+      const outer = inner + pitch
+      const y = floorY + r * riserH
+      const tread = new THREE.RingGeometry(inner, outer, segs, 1, (start - 90) * DEG, span * DEG)
       tread.rotateX(-Math.PI / 2)
-      tread.translate(b.center.x, y, b.center.z)
+      tread.translate(cx, y, cz)
       geoms.push(tread)
-      const riser = new THREE.CylinderGeometry(inner, inner, b.riser.v, Math.max(8, Math.round((b.endDeg - b.startDeg) / 2)), 1, true, b.startDeg * DEG, (b.endDeg - b.startDeg) * DEG)
-      riser.translate(b.center.x, y - b.riser.v / 2, b.center.z)
+      const riser = new THREE.CylinderGeometry(inner, inner, Math.max(0.01, riserH), segs, 1, true, start * DEG, span * DEG)
+      riser.translate(cx, y - riserH / 2, cz)
       geoms.push(riser)
     }
     // 스탠드 아래를 막는 받침
-    const base = new THREE.CylinderGeometry(b.radius - b.rowPitch.v * 0.45, b.radius - b.rowPitch.v * 0.45, b.floorY.v, 48, 1, true, b.startDeg * DEG, (b.endDeg - b.startDeg) * DEG)
-    base.translate(b.center.x, b.floorY.v / 2, b.center.z)
+    const base = new THREE.CylinderGeometry(radius - pitch * 0.45, radius - pitch * 0.45, Math.max(0.01, floorY), 48, 1, true, start * DEG, span * DEG)
+    base.translate(cx, floorY / 2, cz)
     geoms.push(base)
     return mergeGeometries(geoms)
-  }, [b])
+  }, [b, d])
   return (
     <mesh geometry={geom} receiveShadow>
       <meshStandardMaterial color="#1a1f2c" roughness={0.9} side={THREE.DoubleSide} />
@@ -52,17 +62,17 @@ function mergeGeometries(list: THREE.BufferGeometry[]) {
   return out
 }
 
-function Stands({ blocks }: { blocks: SeatBlock[] }) {
+function Stands({ blocks, deltas }: { blocks: SeatBlock[]; deltas?: Map<string, BlockDelta> }) {
   return (
     <group>
       {blocks.filter((b): b is ArcBlock => b.kind === 'arc').map((b) => (
-        <ArcStand key={b.id} b={b} />
+        <ArcStand key={b.id} b={b} d={deltas?.get(b.id) ?? ZERO_DELTA} />
       ))}
     </group>
   )
 }
 
-export function Venue({ venue }: { venue: VenueConfig }) {
+export function Venue({ venue, deltas }: { venue: VenueConfig; deltas?: Map<string, BlockDelta> }) {
   const { width, depth, centerZ } = venue.shell
   return (
     <group>
@@ -78,7 +88,7 @@ export function Venue({ venue }: { venue: VenueConfig }) {
           <meshStandardMaterial color="#2a1416" roughness={1} />
         </mesh>
       )}
-      <Stands blocks={venue.fixedBlocks} />
+      <Stands blocks={venue.fixedBlocks} deltas={deltas} />
     </group>
   )
 }

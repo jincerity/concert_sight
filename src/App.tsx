@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { shows, venueOf } from './data/catalog'
-import { allSeats, blockRange, findSeat } from './engine/layout'
+import { allSeats, blockRange, findSeat, perturbSeat, seatKey } from './engine/layout'
 import { createRng } from './engine/rng'
 import type { SeatBlock } from './engine/types'
 import {
@@ -40,7 +40,7 @@ export default function App() {
   const venue = venueOf(show)
   const blocks: SeatBlock[] = useMemo(() => [...show.floorBlocks, ...venue.fixedBlocks], [show, venue])
   const seats = useMemo(() => allSeats(blocks), [blocks])
-  const crowdInput = useMemo(() => ({ seats, standingZones: show.standingZones }), [seats, show])
+  const crowdInput = useMemo(() => ({ seats, standingZones: show.standingZones, blocks }), [seats, show, blocks])
 
   const [blockId, setBlockId] = useState('F21')
   const [row, setRow] = useState(5)
@@ -57,26 +57,30 @@ export default function App() {
   // 앉아서 볼 때는 주변 대부분이 앉아 있고, 기립 구간에는 대부분 일어선다고 본다 [가설: 공연 중 기립은 함께 일어나는 경우가 많음]
   const crowdScenario = useMemo(() => ({ standingProbability: posture === 'sit' ? 0.03 : 0.92 }), [posture])
 
+  const viewer = useMemo(
+    () => (seat ? { floor: seat.pos, seatHeight: seat.seatHeight, height: heightCm / 100, posture, seat } : null),
+    [seat, heightCm, posture],
+  )
+
   const result = useMemo(() => {
-    if (!seat) return null
-    return computeView(
-      show,
-      crowdInput,
-      { floor: seat.pos, seatHeight: seat.seatHeight, height: heightCm / 100, posture },
-      { samples: 32, scenario: crowdScenario },
-    )
-  }, [show, crowdInput, seat, heightCm, posture, crowdScenario])
+    if (!viewer) return null
+    return computeView(show, crowdInput, viewer, { samples: 32, scenario: crowdScenario })
+  }, [show, crowdInput, viewer, crowdScenario])
 
   const scene = useMemo(() => {
-    if (!seat || !result) return null
-    const k = result.sampleIndex[scenario]
-    const exact = crowdForSample(show, crowdInput, seat.pos, result.seed, k, crowdScenario)
-    // 시야에 영향이 없는 먼 관객은 화면용으로만 따로 만든다
-    const near = new Set(relevantCrowdInput(show, crowdInput, seat.pos).seats.map((s) => `${s.blockId}:${s.row}:${s.number}`))
-    const far = seats.filter((s) => !near.has(`${s.blockId}:${s.row}:${s.number}`))
-    const background = sampleCrowd(show, { seats: far, standingZones: [] }, seat.pos, crowdScenario, createRng(4242))
-    return { sampled: exact.show, people: [...exact.people, ...background] }
-  }, [show, crowdInput, seats, seat, result, scenario, crowdScenario])
+    if (!viewer || !result) return null
+    const k = result.representative[scenario].k
+    // 대표 샘플의 무대·내 눈·관객을 계산과 똑같이 다시 만든다(같은 기하 원칙)
+    const exact = crowdForSample(show, crowdInput, viewer, result.seed, k, crowdScenario)
+    // 시야에 영향이 없는 먼 관객은 화면용으로만 따로 만들되, 같은 블록 오차로 자리를 옮긴다
+    const near = new Set(relevantCrowdInput(show, crowdInput, viewer.floor).seats.map(seatKey))
+    const blockById = new Map(blocks.map((b) => [b.id, b]))
+    const far = seats
+      .filter((s) => !near.has(seatKey(s)))
+      .map((s) => ({ key: seatKey(s), ...perturbSeat(s, blockById.get(s.blockId), exact.blockDeltas.get(s.blockId)) }))
+    const background = sampleCrowd(show, far, [], { floor: exact.eye, seatKey: seatKey(viewer.seat) }, crowdScenario, createRng(4242))
+    return { sampled: exact.show, people: [...exact.people, ...background], eye: exact.eye, blockDeltas: exact.blockDeltas }
+  }, [show, crowdInput, seats, blocks, viewer, result, scenario, crowdScenario])
 
   const stageCenter = stageCenterOf(show)
 
@@ -87,7 +91,8 @@ export default function App() {
           venue={venue}
           show={scene.sampled}
           people={scene.people}
-          eye={{ ...result.eye, y: result.eye.y }}
+          eye={scene.eye}
+          blockDeltas={scene.blockDeltas}
           lookAt={{ x: stageCenter.x, y: stageCenter.y + 2, z: stageCenter.z }}
           mode={mode}
         />

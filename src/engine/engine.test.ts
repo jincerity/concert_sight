@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { crownY, eyeY } from './body'
 import { clearanceOverCrown, segmentHitsBox, segmentHitsCylinder, segmentHitsEllipsoid } from './geometry'
-import { allSeats, blockSeats, findSeat, standingPoint } from './layout'
+import { allSeats, blockSeats, findSeat, nominalZone, standingPoint, standingPositions } from './layout'
 import { createRng } from './rng'
-import { computeView, crowdForSample, evaluate, relevantCrowdInput, sampleShow, type Person } from './visibility'
-import type { GridBlock, ShowConfig } from './types'
+import { computeView, crowdForSample, evaluate, relevantCrowdInput, sampleShow, type CrowdInput, type Person } from './visibility'
+import type { Box, GridBlock, Screen, ShowConfig } from './types'
 
 const E = (v: number, err = 0) => ({ v, err, prov: 'estimated' as const })
 
@@ -67,8 +67,8 @@ const flatShow = (people = 0): ShowConfig => ({
   title: 'test',
   venueId: 'test-hall',
   dates: ['2027-01-01'],
-  structures: [{ id: 'main', kind: 'stage', x: 0, z: -5, w: E(18), d: E(10), h: E(1.5) }],
-  screens: [{ id: 'main', x: 0, y: E(6.5), z: -9.9, w: E(12), h: E(6.75), yawDeg: 0 }],
+  structures: [{ id: 'main', kind: 'stage', x: E(0), z: E(-5), w: E(18), d: E(10), h: E(1.5) }],
+  screens: [{ id: 'main', x: E(0), y: E(6.5), z: E(-9.9), w: E(12), h: E(6.75), yawDeg: E(0) }],
   floorBlocks: [],
   standingZones: [],
   crowd: { standingProbability: E(people), femaleRatio: E(0.5), lightstickProbability: E(0) },
@@ -79,20 +79,20 @@ describe('가시율 계산', () => {
   const eye = { x: 0, y: 1.15, z: 15 }
   it('관객이 없으면 무대 바닥이 보이지 않는다(눈이 무대 높이보다 낮음), 아티스트·스크린은 100%', () => {
     const sh = sampleShow(flatShow(), null)
-    const m = evaluate(sh, eye, [], { x: 0, y: 1.5, z: -5 })
+    const m = evaluate(sh, eye, [])
     expect(m.stage).toBe(0)
     expect(m.artist).toBeCloseTo(1, 5)
     expect(m.screens.main).toBeCloseTo(1, 5)
   })
   it('눈이 무대보다 높으면 무대 바닥이 보인다', () => {
     const sh = sampleShow(flatShow(), null)
-    const m = evaluate(sh, { x: 0, y: 4, z: 15 }, [], { x: 0, y: 1.5, z: -5 })
+    const m = evaluate(sh, { x: 0, y: 4, z: 15 }, [])
     expect(m.stage).toBeGreaterThan(0.95)
   })
   it('바로 앞에 170cm 착석 관객이 있으면 아티스트 일부가 가려지고 머리 위 여유가 음수', () => {
     const sh = sampleShow(flatShow(), null)
     const front: Person = { x: 0, z: 14.05, floorY: 0, crown: 1.32, posture: 'sit', stick: false }
-    const m = evaluate(sh, eye, [front], { x: 0, y: 1.5, z: -5 })
+    const m = evaluate(sh, eye, [front])
     expect(m.artist).toBeLessThan(1)
     expect(m.headroom).not.toBeNull()
     expect(m.headroom!).toBeCloseTo(1.172 - 1.32, 2)
@@ -103,8 +103,8 @@ const grid: GridBlock = {
   kind: 'grid',
   id: 'F1',
   label: 'F1',
-  origin: { x: 0, z: 10 },
-  rotationDeg: 0,
+  origin: { x: E(0), z: E(10) },
+  rotationDeg: E(0),
   rows: 12,
   seatsPerRow: 10,
   seatPitch: E(0.5),
@@ -125,7 +125,7 @@ describe('좌석 배치', () => {
     expect(s.pos.x).toBeCloseTo(-2.25, 5)
   })
   it('스탠딩 위치: 앞쪽 끝과 뒤쪽 끝', () => {
-    const zone = { id: 'A', label: 'A', x: 0, z: 10, w: 10, d: 8, floorY: E(0), density: E(2) }
+    const zone = { id: 'A', label: 'A', x: E(0), z: E(10), w: E(10), d: E(8), floorY: E(0), density: E(2) }
     expect(standingPoint(zone, 0).z).toBeCloseTo(6, 5)
     expect(standingPoint(zone, 1).z).toBeCloseTo(14, 5)
   })
@@ -135,34 +135,157 @@ describe('몬테카를로', () => {
   const show = { ...flatShow(0), floorBlocks: [grid] }
   const seats = allSeats(show.floorBlocks)
   const mine = findSeat(seats, 'F1', 8, 5)!
-  const viewer = { floor: mine.pos, seatHeight: mine.seatHeight, height: 1.6, posture: 'sit' as const }
+  const viewer = { floor: mine.pos, seatHeight: mine.seatHeight, height: 1.6, posture: 'sit' as const, seat: mine }
+  const crowd: CrowdInput = { seats, standingZones: [], blocks: [grid] }
   it('같은 seed면 결과가 같다', () => {
-    const a = computeView(show, { seats, standingZones: [] }, viewer, { samples: 12, seed: 7 })
-    const b = computeView(show, { seats, standingZones: [] }, viewer, { samples: 12, seed: 7 })
+    const a = computeView(show, crowd, viewer, { samples: 12, seed: 7 })
+    const b = computeView(show, crowd, viewer, { samples: 12, seed: 7 })
     expect(a.artist).toEqual(b.artist)
   })
   it('P10 ≤ P50 ≤ P90, 앞 열일수록 아티스트 가시율이 높다', () => {
-    const r = computeView(show, { seats, standingZones: [] }, viewer, { samples: 24 })
+    const r = computeView(show, crowd, viewer, { samples: 24 })
     expect(r.artist.p10).toBeLessThanOrEqual(r.artist.p50)
     expect(r.artist.p50).toBeLessThanOrEqual(r.artist.p90)
     const front = findSeat(seats, 'F1', 1, 5)!
-    const rf = computeView(show, { seats, standingZones: [] }, { ...viewer, floor: front.pos }, { samples: 24 })
+    const rf = computeView(show, crowd, { ...viewer, floor: front.pos }, { samples: 24 })
     expect(rf.artist.p50).toBeGreaterThan(r.artist.p50)
   })
   it('모두 기립하면 착석보다 덜 보인다', () => {
-    const sit = computeView(show, { seats, standingZones: [] }, viewer, { samples: 24, scenario: { standingProbability: 0 } })
-    const stand = computeView(show, { seats, standingZones: [] }, viewer, { samples: 24, scenario: { standingProbability: 1 } })
+    const sit = computeView(show, crowd, viewer, { samples: 24, scenario: { standingProbability: 0 } })
+    const stand = computeView(show, crowd, viewer, { samples: 24, scenario: { standingProbability: 1 } })
     expect(stand.artist.p50).toBeLessThan(sit.artist.p50)
   })
   it('대표 샘플을 같은 seed로 다시 만들 수 있다(화면과 숫자가 같은 기하)', () => {
-    const r = computeView(show, { seats, standingZones: [] }, viewer, { samples: 12, seed: 99 })
-    const again = crowdForSample(show, { seats, standingZones: [] }, viewer.floor, 99, r.sampleIndex.typical)
-    const near = relevantCrowdInput(show, { seats, standingZones: [] }, viewer.floor)
-    expect(again.people.length).toBe(near.seats.length)
+    const r = computeView(show, crowd, viewer, { samples: 12, seed: 99 })
+    const near = relevantCrowdInput(show, crowd, viewer.floor)
     expect(near.seats.length).toBeLessThan(seats.length)
-    // 같은 seed·샘플 번호로 다시 계산하면 같은 지표가 나온다
-    const m = evaluate(again.show, r.eye, again.people, { x: 0, y: 1.5, z: -5 })
-    expect(m.artist).toBeGreaterThanOrEqual(r.artist.p10 - 0.2)
+    // 감사 r1 지적 3: 대표 샘플의 눈·무대·관객으로 다시 계산하면 반환한 대표 지표와 완전히 같다
+    for (const which of ['typical', 'worst', 'best'] as const) {
+      const rep = r.representative[which]
+      const again = crowdForSample(show, crowd, viewer, 99, rep.k)
+      expect(again.people.length).toBe(near.seats.length - 1) // 내 자리는 비움
+      expect(again.eye).toEqual(rep.eye)
+      expect(evaluate(again.show, again.eye, again.people)).toEqual(rep.metrics)
+    }
+    // 샘플 눈높이는 오차를 반영해 명목값과 다르다
+    expect(r.representative.typical.eye.y).not.toBe(r.eye.y)
     void createRng
+  })
+})
+
+// ---- Codex 감사 T-005 r1 회귀 테스트 ----
+
+const box = (id: string, kind: Box['kind'], x: number, z: number, w: number, d: number, h: number): Box => ({
+  id, kind, x: E(x), z: E(z), w: E(w), d: E(d), h: E(h),
+})
+const showWith = (structures: Box[], screens: Screen[] = []): ShowConfig => ({ ...flatShow(0), structures, screens })
+
+describe('감사 r1 지적 1: 무대 가중치에 샘플 면적을 곱한다', () => {
+  it('큰 본무대가 가려지고 작은 돌출무대만 보이면 무대 가시율은 작다(부품 샘플 밀도에 끌려가지 않음)', () => {
+    const sh = sampleShow(
+      showWith([box('main', 'stage', 0, -15, 60, 30, 1), box('runway', 'runway', 0, 4, 2, 8, 1), box('wall', 'wall', 0, 0, 60, 0.1, 10)]),
+      null,
+    )
+    const m = evaluate(sh, { x: 0, y: 20, z: 50 }, [])
+    expect(m.stage).toBeGreaterThan(0)
+    expect(m.stage).toBeLessThan(0.05) // 감사 기대값 약 2.24%, 면적 누락 시 27.9%
+  })
+  it('같은 무대를 둘로 나눠 적어도 가시율이 거의 같다', () => {
+    const eye = { x: 0, y: 6, z: 30 }
+    const wall = box('wall', 'wall', -6, 0, 12, 0.1, 10) // 왼쪽 절반만 가림
+    const one = evaluate(sampleShow(showWith([box('main', 'stage', 0, -5, 24, 10, 1.5), wall]), null), eye, [])
+    const two = evaluate(
+      sampleShow(showWith([box('main', 'stage', -6, -5, 12, 10, 1.5), box('main2', 'runway', 6, -5, 12, 10, 1.5), wall]), null),
+      eye,
+      [],
+    )
+    expect(Math.abs(one.stage - two.stage)).toBeLessThan(0.03)
+    expect(Math.abs(one.artist - two.artist)).toBeLessThan(0.03)
+  })
+})
+
+describe('감사 r1 지적 2: 관객 후보는 대상별 시선 영역으로 고른다', () => {
+  it('측면 스크린을 옆 사람이 가리면 0%', () => {
+    const side: Screen = { id: 'side', x: E(5), y: E(1.15), z: E(15), w: E(0.1), h: E(0.1), yawDeg: E(-90) }
+    const sh = sampleShow(showWith([box('main', 'stage', 0, -5, 18, 10, 1.5)], [side]), null)
+    const neighbor: Person = { x: 1, z: 15, floorY: 0, crown: 1.32, posture: 'sit', stick: false }
+    expect(evaluate(sh, { x: 0, y: 1.15, z: 15 }, [neighbor]).screens.side).toBe(0)
+  })
+  it('사전 필터로 버린 좌석은 가장 크게 서서 응원봉을 들어도 어떤 대상도 가리지 않는다', () => {
+    const show = showWith(
+      [box('main', 'stage', 0, -5, 18, 10, 1.5), box('runway', 'runway', 0, 6, 3, 10, 1.5)],
+      [
+        { id: 'l', x: E(-14), y: E(6), z: E(-2), w: E(6), h: E(8), yawDeg: E(20) },
+        { id: 'r', x: E(14), y: E(6), z: E(-2), w: E(6), h: E(8), yawDeg: E(-20) },
+      ],
+    )
+    const wide: GridBlock = { ...grid, id: 'W', origin: { x: E(0), z: E(4) }, rows: 30, seatsPerRow: 60 }
+    const all = blockSeats(wide)
+    const me = findSeat(all, 'W', 20, 10)!
+    const kept = new Set(relevantCrowdInput(show, { seats: all, standingZones: [], blocks: [wide] }, me.pos).seats)
+    const dropped = all.filter((s) => !kept.has(s))
+    expect(dropped.length).toBeGreaterThan(0)
+    const giants: Person[] = dropped.map((s) => ({ x: s.pos.x, z: s.pos.z, floorY: 0, crown: 2.3, posture: 'stand', stick: true }))
+    const sh = sampleShow(show, null)
+    const eye = { x: me.pos.x, y: 1.15, z: me.pos.z }
+    expect(evaluate(sh, eye, giants)).toEqual(evaluate(sh, eye, []))
+  })
+})
+
+describe('감사 r1 지적 4: 기하 오차가 몬테카를로에 전달된다', () => {
+  const run = (riserErr: number, stageErr: number) => {
+    const g: GridBlock = { ...grid, riser: E(0.2, riserErr) }
+    const show: ShowConfig = { ...flatShow(0), structures: [{ ...flatShow(0).structures[0], w: E(18, stageErr) }], floorBlocks: [g] }
+    const seats = allSeats([g])
+    const me = findSeat(seats, 'F1', 8, 5)!
+    return computeView(
+      show,
+      { seats, standingZones: [], blocks: [g] },
+      { floor: me.pos, seatHeight: me.seatHeight, height: 1.6, posture: 'sit', seat: me },
+      { samples: 12, seed: 99 },
+    )
+  }
+  it('단차 오차를 키우면 결과 분포가 달라진다', () => {
+    expect(run(0.1, 0)).not.toEqual(run(0, 0))
+    expect(run(0.1, 0).headroom).not.toEqual(run(0, 0).headroom)
+  })
+  it('무대 폭 오차도 반영된다', () => {
+    expect(run(0, 3).artist).not.toEqual(run(0, 0).artist)
+  })
+  it('같은 블록의 내 자리와 앞사람은 같은 오차로 함께 움직인다', () => {
+    const g: GridBlock = { ...grid, origin: { x: E(0, 2), z: E(10, 2) }, riser: E(0.2, 0.1) }
+    const show: ShowConfig = { ...flatShow(0), floorBlocks: [g] }
+    const seats = allSeats([g])
+    const me = findSeat(seats, 'F1', 8, 5)!
+    const crowd = { seats, standingZones: [], blocks: [g] }
+    const v = { floor: me.pos, seatHeight: me.seatHeight, height: 1.6, posture: 'sit' as const, seat: me }
+    const d = crowdForSample(show, crowd, v, 5, 3)
+    const front = findSeat(seats, 'F1', 7, 5)!
+    // 바로 앞 열 사람의 바닥은 내 바닥보다 (단차 샘플값)만큼 낮고, 수평 거리는 열 간격 근처
+    const p = d.people.find((q) => Math.abs(q.x - d.eye.x) < 0.01 && q.z < d.eye.z && d.eye.z - q.z < 1.2)!
+    expect(p).toBeDefined()
+    const delta = d.blockDeltas.get('F1')!
+    expect(p.floorY).toBeCloseTo(front.pos.y + delta.dy + front.rowIndex * delta.dRiser, 9)
+  })
+})
+
+describe('감사 r1 지적 5: 밀도 0이면 빈 구역', () => {
+  const zone = { id: 'Z', label: 'Z', x: E(0), z: E(10), w: E(4), d: E(4), floorY: E(0), density: E(0) }
+  it('밀도 0 → 0명, 양수 → 대략 면적×밀도', () => {
+    expect(standingPositions(nominalZone(zone), 0, createRng(1))).toHaveLength(0)
+    expect(standingPositions(nominalZone(zone), 2, createRng(1)).length).toBeGreaterThanOrEqual(25)
+    expect(() => standingPositions(nominalZone(zone), Number.NaN, createRng(1))).toThrow()
+  })
+})
+
+describe('감사 r1 지적 6: 무대 정면 기준 각도 0–180°', () => {
+  const show = flatShow(0)
+  const view = (x: number, z: number) =>
+    computeView(show, { seats: [], standingZones: [], blocks: [] }, { floor: { x, y: 0, z }, seatHeight: 0.44, height: 1.6, posture: 'sit' }, { samples: 1 })
+      .viewAngleDeg
+  it('정면 0°, 옆 90°, 뒤 180°', () => {
+    expect(view(0, 20)).toBeCloseTo(0, 5)
+    expect(view(20, 0)).toBeCloseTo(90, 5)
+    expect(view(0, -20)).toBeCloseTo(180, 5)
   })
 })
