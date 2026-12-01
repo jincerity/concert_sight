@@ -1,0 +1,18 @@
+:root {
+  color-scheme: dark;
+  --bg: #07090f;
+  --panel: rgba(16, 20, 32, 0.86);
+  --text: #eef1f8;
+  --muted: #9aa3b8;
+  --accent: #7cc4ff;
+  font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+}
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+.app { position: relative; height: 100%; }
+.overlay {
+  position: absolute; left: 16px; right: 16px; bottom: 16px; max-width: 520px;
+  padding: 14px 16px; border-radius: 14px; background: var(--panel); backdrop-filter: blur(8px);
+}
+.overlay h1 { margin: 0 0 6px; font-size: 18px; }
+.overlay p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
