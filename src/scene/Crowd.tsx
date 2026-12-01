@@ -2,13 +2,14 @@ import { useGLTF } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { BODY } from '../engine/body'
 import type { Vec3 } from '../engine/types'
 import type { Person } from '../engine/visibility'
 import type { Theme } from './theme'
 
 type Member = { person: Person; yaw: number; index: number }
-type Part = 'body' | 'head' | 'collar' | 'shoulder' | 'neck' | 'arm' | 'phone' | 'screen'
+type Part = 'body' | 'head' | 'collar' | 'shoulder' | 'neck' | 'arm' | 'phone' | 'grip' | 'screen'
 type Batch = { part: Part; geometry: THREE.BufferGeometry; members: Member[] }
 const up = new THREE.Vector3(0, 1, 0)
 const hash = (i: number) => (Math.imul(i ^ (i >>> 13), 2654435761) >>> 0) / 4294967296
@@ -24,12 +25,31 @@ function farBody() {
   return g
 }
 
-function sleeve() {
-  const g = new THREE.LatheGeometry([[.75, 0], [.97, .1], [.91, .37], [.72, .45], [.73, .67], [.52, .85], [.62, .91], [.45, .98], [0, 1]].map(([r, y]) => new THREE.Vector2(r, y)), 7)
+function sleeve(simplified = false) {
+  const profile = simplified ? [[.81, 0], [.82, .42], [.65, .46], [.46, 1]] : [[.75, 0], [.97, .1], [.91, .37], [.72, .45], [.73, .67], [.52, .85], [.62, .91], [.45, .98], [0, 1]]
+  const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), simplified ? 5 : 7)
   const colors = []
   for (let i = 0; i < g.attributes.position.count; i++) colors.push(...(g.attributes.position.getY(i) < .43 ? [.9, .9, .9, 0] : [.63, .35, .23, 1]))
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4))
   return g
+}
+
+/** 휴대폰 가림 원기둥 안쪽에 손바닥·네 손끝·엄지를 배치한다. 양손은 별도 메시로 만들어 면 방향을 보존한다. */
+function gripGeometry(side: number) {
+  const parts: THREE.BufferGeometry[] = []
+  const finger = (x: number, y: number, z: number, width: number, height: number, depth: number, tilt = 0) => {
+    const part = new THREE.SphereGeometry(1, 6, 4)
+    part.scale(width, height, depth).rotateZ(tilt * side).translate(x * side, y, z)
+    parts.push(part)
+  }
+  finger(.009, -.026, -.014, .021, .032, .012)
+  for (let i = 0; i < 4; i++) {
+    finger(.029 - i * .0008, .013 - i * .013, .005, .0075, .0051, .008, -.16)
+  }
+  finger(-.024, -.022, .006, .0058, .017, .007, -.34)
+  const geometry = mergeGeometries(parts)!
+  parts.forEach(part => part.dispose())
+  return geometry
 }
 
 function hairMaterial() {
@@ -108,6 +128,7 @@ function Instances({ batch, material, theme }: { batch: Batch; material: THREE.M
           obj.quaternion.setFromUnitVectors(up, delta.normalize())
           break
         }
+        case 'grip':
         case 'screen':
         case 'phone': {
           const h = p.phone!.hand
@@ -136,10 +157,10 @@ export function Crowd({ people, facing, center, overview, theme }: {
 }) {
   const { nodes } = useGLTF('/models/audience.glb', false, false)
   const kit = useMemo(() => {
-    const neck = new THREE.LatheGeometry([[.93,0],[.96,.05],[.79,.35],[.78,.62],[.90,1]].map(([r,y])=>new THREE.Vector2(r,y)),12)
-    const collar = new THREE.LatheGeometry([[.098,0],[.093,.03],[.075,.062],[.054,.082],[.043,.086]].map(([r,y])=>new THREE.Vector2(r,y)),16)
+    const neck = new THREE.LatheGeometry([[.93,0],[.96,.05],[.79,.35],[.78,.62],[.90,1]].map(([r,y])=>new THREE.Vector2(r,y)),8)
+    const collar = new THREE.LatheGeometry([[.098,0],[.093,.03],[.075,.062],[.054,.082],[.043,.086]].map(([r,y])=>new THREE.Vector2(r,y)),12)
     collar.scale(1,1,.87)
-    const shoulder = new THREE.SphereGeometry(1,12,8).scale(.056,.049,.061)
+    const shoulder = new THREE.SphereGeometry(1,8,4).scale(.056,.049,.061)
     const c = document.createElement('canvas')
     c.width = 64
     c.height = 128
@@ -166,12 +187,14 @@ export function Crowd({ people, facing, center, overview, theme }: {
     const display = new THREE.CanvasTexture(c)
     display.colorSpace = THREE.SRGBColorSpace
     return {
-      display, Collar: collar, Shoulder: shoulder, FarBody: farBody(), FarHead: new THREE.SphereGeometry(1, 5, 3), Neck: neck, Arm: sleeve(),
+      display, GripR: gripGeometry(1), GripL: gripGeometry(-1), Collar: collar, Shoulder: shoulder, FarBody: farBody(), FarHead: new THREE.SphereGeometry(1, 5, 3), Neck: neck, Arm: sleeve(), MidArm: sleeve(true),
+      MidNeck: new THREE.CylinderGeometry(.78, .94, 1, 5, 1, true).translate(0, .5, 0),
       Phone: new THREE.BoxGeometry(.070, BODY.phone.height, .010), Screen: new THREE.PlaneGeometry(.061, .133),
     }
   }, [])
   const materials = useMemo(() => ({
     body: garmentMaterial(), arm: garmentMaterial(),
+    grip: new THREE.MeshStandardMaterial({color: new THREE.Color(.63, .35, .23), roughness:.88}),
     collar: new THREE.MeshStandardMaterial({roughness:.95}),
     shoulder: new THREE.MeshStandardMaterial({roughness:.95}),
     hair: hairMaterial(),
@@ -205,12 +228,17 @@ export function Crowd({ people, facing, center, overview, theme }: {
         add((p.posture === 'sit' ? 'Sit' : 'Stand') + side + lod, 'body', m)
         add('Face' + lod, 'head', m)
         add('Hair' + (index % 3) + lod, 'head', m)
-        add('Neck', 'neck', m)
-        add('Collar', 'collar', m)
-        if (p.phone) add('Shoulder', 'shoulder', m)
+        add(lod === 'Near' ? 'Neck' : 'MidNeck', 'neck', m)
+        if (lod === 'Near') {
+          add('Collar', 'collar', m)
+          if (p.phone) {
+            add('Shoulder', 'shoulder', m)
+            add('Grip' + side, 'grip', m)
+          }
+        }
       }
       if (p.phone) {
-        if (lod !== 'Far') add('Arm', 'arm', m)
+        if (lod !== 'Far') add(lod === 'Near' ? 'Arm' : 'MidArm', 'arm', m)
         add('Phone', 'phone', m)
         add('Screen', 'screen', m)
       }

@@ -68,8 +68,9 @@ def head_vertex(i):
     x, y, z = points[i]
     # 타원체의 단위 구 공간에서 얼굴 윤곽을 보존한다. 장발 카드 대신 두피를 따로 만든다.
     q = Vector((-x / .091, -(y - .014) / .115, (z - 1.625) / .115))
-    if q.y < -.18:
-        q.y = -.18 + (q.y + .18) * .80
+    if q.y < 0:
+        # 뒷머리를 묶은 스타일에서도 바탕 두피가 머리카락 표면을 뚫지 않게 한다.
+        q /= max(1, math.sqrt((q.x / .87)**2 + (q.y / .70)**2 + (q.z / .93)**2))
     if q.length > .965:
         q.normalize()
         q *= .965
@@ -84,7 +85,7 @@ def head_vertex(i):
 
 
 face_mesh = [f for f in mesh.polygons if f.material_index == 1 and sum(points[i].z for i in f.vertices) / len(f.vertices) > 1.51 and min(points[i].y for i in f.vertices) < .14]
-for lod, budget in [("Near", 660), ("Mid", 74)]:
+for lod, budget in [("Near", 590), ("Mid", 74)]:
     export_part("Face" + lod, face_mesh, head_vertex, budget)
 
 # 세 가지 헤어 라인. 왕관점은 (0,0,1), 모든 점은 단위 구 안이다.
@@ -112,8 +113,8 @@ for style in range(3):
                     triangles.extend([(a - steps, a, b), (a - steps, b, b - steps)])
         if style == 2:
             start = len(vertices)
-            sides = 16 if lod == "Near" else 8
-            bands = 7 if lod == "Near" else 4
+            sides = 14 if lod == "Near" else 6
+            bands = 5 if lod == "Near" else 3
             for k in range(bands + 1):
                 p = math.pi * k / bands
                 for j in range(sides):
@@ -195,7 +196,7 @@ def body_geometry(sit, raised):
             color = (shade, shade, shade, 0)
         return (vx, vy, min(1, max(0, value.z / height))), color
     faces = [f for f in mesh.polygons if f.material_index == 0 and (not raised or sum(arm_weight(i, raised) for i in f.vertices)/len(f.vertices) < .6)]
-    for lod, budget in [("Near", 1240), ("Mid", 136)]:
+    for lod, budget in [("Near", 1170), ("Mid", 136)]:
         export_part(("Sit" if sit else "Stand") + (raised or "Watch") + lod, faces, vertex, budget)
 
 
