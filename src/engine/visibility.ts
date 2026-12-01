@@ -88,16 +88,24 @@ export interface SampledShow {
 export function sampleShow(show: ShowConfig, rng: Rng | null): SampledShow {
   const pick = (e: { v: number; err: number }) => (rng ? rng.within(e.v, e.err) : e.v)
   const pos = (e: { v: number; err: number }) => Math.max(0, pick(e))
+  const structures = show.structures.map((s) => ({
+    ...s, xv: pick(s.x), zv: pick(s.z), yv: s.y ? pick(s.y) : 0,
+    wv: pos(s.w), dv: pos(s.d), hv: pos(s.h),
+  }))
+  // 한 장의 지붕을 가림 상자로 나눴으므로 인접한 패널은 같은 처마·마루 높이 오차를 공유한다.
+  const roofs = new Map<string, SampledStructure>()
+  for (const panel of structures) {
+    if (!panel.canopy) continue
+    const first = roofs.get(panel.canopy.side)
+    if (first) {
+      panel.yv = first.yv
+      panel.hv = first.hv
+    } else {
+      roofs.set(panel.canopy.side, panel)
+    }
+  }
   return {
-    structures: show.structures.map((s) => ({
-      ...s,
-      xv: pick(s.x),
-      zv: pick(s.z),
-      yv: s.y ? pick(s.y) : 0,
-      wv: pos(s.w),
-      dv: pos(s.d),
-      hv: pos(s.h),
-    })),
+    structures,
     screens: show.screens.map((s) => ({
       id: s.id,
       x: pick(s.x),

@@ -48,13 +48,14 @@ export function Lattice({ s, vertical }: { s: SampledStructure; vertical?: boole
   return <Steel bars={bars} />
 }
 
-function Membrane() {
+function Membrane({ profile }: { profile: NonNullable<SampledStructure['canopy']> }) {
   const { geometry, seams } = useMemo(() => {
     const positions: number[] = [], indices: number[] = []
     const seams: Bar[] = []
     const point = (u: number, v: number): Point => {
       const peak = (1 - Math.abs(v * 2 - 1)) ** 1.6
-      return [u - .5, .10 + .76 * peak * (1-u) ** 1.45 + .13 * u ** 3, v - .5]
+      const across = (profile.side === 'west' ? u - .5 : .5 - u) * (1 - Math.abs(profile.skew))
+      return [.994 * (across + profile.skew * (v - .5)), .10 + .76 * peak * (1-u) ** 1.45 + .13 * u ** 3, v - .5]
     }
     for (let j=0;j<=12;j++) for (let i=0;i<=8;i++) {
       positions.push(...point(i/8,j/12))
@@ -66,7 +67,7 @@ function Membrane() {
     g.setIndex(indices); g.computeVertexNormals()
     for (const v of [.02,.5,.98]) for (let i=0;i<8;i++) seams.push([point(i/8,v),point((i+1)/8,v)])
     return { geometry:g, seams }
-  }, [])
+  }, [profile])
   return <><mesh geometry={geometry} castShadow receiveShadow>
     <meshStandardMaterial color="#f9f0d9" roughness={.78} side={THREE.DoubleSide} />
   </mesh><Steel bars={seams} radius={.0025} color="#ccc8bc" /></>
@@ -92,7 +93,7 @@ export function Landmark({ s, rotation }: { s: SampledStructure; rotation: numbe
   const quarter = Math.abs(rotation) % 180 === 90
   return <group position={[s.xv,s.yv,s.zv]} rotation={[0,rotation*Math.PI/180,0]}
     scale={[quarter?s.dv:s.wv,s.hv,quarter?s.wv:s.dv]}>
-    {s.look === 'membrane' ? <Membrane /> : s.look === 'board' ? <Board /> :
+    {s.canopy ? <Membrane profile={s.canopy} /> : s.look === 'board' ? <Board /> :
       <mesh position={[0,.5,0]} castShadow><cylinderGeometry args={[.21,.49,1,10]} /><meshStandardMaterial color="#fff2d9" metalness={.25} roughness={.55} /></mesh>}
   </group>
 }

@@ -355,3 +355,14 @@ it('시야 밖 스탠딩 구역 다음에 생성한 관객도 전체 3D 재현�
     expect(evaluate(full.show, full.eye, full.people)).toEqual(rep.metrics)
   }
 })
+
+it('같은 지붕에 속한 막 패널은 샘플에서 이음매 높이를 공유한다', () => {
+  const panels: Box[] = [-5, 5].map((z) => ({
+    ...box('roof' + z, 'set', -80, z, 20, 10, 6), y: E(24, 1), h: E(6, .5),
+    look: 'membrane', canopy: { side: 'west', skew: .1 },
+  }))
+  const [first, next] = sampleShow(showWith(panels, []), createRng(22)).structures
+  expect(first.yv).not.toBe(24)
+  expect(next.yv).toBe(first.yv)
+  expect(next.hv).toBe(first.hv)
+})

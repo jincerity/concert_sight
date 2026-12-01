@@ -91,6 +91,8 @@ export interface Box {
   /** 바닥 높이(기본 0) */
   y?: Est
   /** 화면 표현 힌트(엔진은 쓰지 않음). 모양은 항상 이 상자 안에 그린다 */
+  /** 막 패널의 장축 방향 기울기와 같은 높이 오차를 공유하는 지붕 */
+  canopy?: { side: 'west' | 'east'; skew: number }
   look?: 'statue' | 'ruins' | 'rig' | 'board' | 'membrane' | 'mast'
 }
 
