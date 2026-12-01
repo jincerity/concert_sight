@@ -43,7 +43,7 @@ export const yoasobiGoyang: ShowConfig = {
   crowd: {
     standingProbability: est(0.5, 0.2),
     femaleRatio: est(0.6, 0.15),
-    lightstickProbability: est(0.3, 0.2),
+    phoneProbability: est(0.25, 0.15),
   },
   dataGrade: 'C',
   notes: [

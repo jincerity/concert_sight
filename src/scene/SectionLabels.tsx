@@ -1,0 +1,56 @@
+import { useMemo } from 'react'
+import * as THREE from 'three'
+import type { Seat, SeatBlock } from '../engine/types'
+import type { Theme } from './theme'
+
+function labelTexture(text: string, color: string) {
+  const cv = document.createElement('canvas')
+  cv.width = 512
+  cv.height = 128
+  const g = cv.getContext('2d')!
+  g.fillStyle = color
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.font = "800 72px system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif"
+  g.fillText(text, 256, 64)
+  const tex = new THREE.CanvasTexture(cv)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+/** 구역 이름 표지(설계 6절). 전체·구역 보기에서만 보인다. 가림 판정과 무관한 안내 표시 */
+export function SectionLabels({ blocks, seats, theme, highlight }: { blocks: SeatBlock[]; seats: Seat[]; theme: Theme; highlight?: string }) {
+  const items = useMemo(() => {
+    return blocks.map((b) => {
+      const own = seats.filter((s) => s.blockId === b.id)
+      let x = 0
+      let z = 0
+      let top = 0
+      for (const s of own) {
+        x += s.pos.x
+        z += s.pos.z
+        top = Math.max(top, s.pos.y)
+      }
+      x /= Math.max(1, own.length)
+      z /= Math.max(1, own.length)
+      const floor = b.kind === 'grid'
+      return { id: b.id, text: b.label, pos: [x, top + (floor ? 3 : 5), z] as [number, number, number], width: floor ? 3.2 : 12 }
+    })
+  }, [blocks, seats])
+  const textures = useMemo(() => new Map(items.map((it) => [it.id, labelTexture(it.text, theme.sectionLabel.color)])), [items, theme])
+  return (
+    <group>
+      {items.map((it) => (
+        <sprite key={it.id} position={it.pos} scale={[it.width, it.width / 4, 1]}>
+          <spriteMaterial
+            map={textures.get(it.id)}
+            transparent
+            depthWrite={false}
+            opacity={highlight && highlight !== it.id ? theme.sectionLabel.opacity * 0.45 : theme.sectionLabel.opacity}
+            fog={false}
+          />
+        </sprite>
+      ))}
+    </group>
+  )
+}

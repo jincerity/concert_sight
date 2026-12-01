@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { crownY, eyeY } from './body'
-import { clearanceOverCrown, segmentHitsBox, segmentHitsCylinder, segmentHitsEllipsoid } from './geometry'
+import { BODY, crownY, eyeY } from './body'
+import { clearanceOverCrown, segmentHitsBox, segmentHitsCylinder, segmentHitsEllipsoid, segmentSegmentDistance } from './geometry'
 import { allSeats, blockSeats, findSeat, nominalZone, standingPoint, standingPositions } from './layout'
 import { createRng } from './rng'
-import { computeView, crowdForSample, evaluate, relevantCrowdInput, sampleShow, type CrowdInput, type Person } from './visibility'
+import { computeView, crowdForSample, evaluate, phonePose, relevantCrowdInput, sampleCrowd, sampleShow, type CrowdInput, type Person } from './visibility'
 import type { Box, GridBlock, Screen, ShowConfig } from './types'
 
 const E = (v: number, err = 0) => ({ v, err, prov: 'estimated' as const })
@@ -71,7 +71,7 @@ const flatShow = (people = 0): ShowConfig => ({
   screens: [{ id: 'main', x: E(0), y: E(6.5), z: E(-9.9), w: E(12), h: E(6.75), yawDeg: E(0) }],
   floorBlocks: [],
   standingZones: [],
-  crowd: { standingProbability: E(people), femaleRatio: E(0.5), lightstickProbability: E(0) },
+  crowd: { standingProbability: E(people), femaleRatio: E(0.5), phoneProbability: E(0) },
   dataGrade: 'B',
 })
 
@@ -91,7 +91,7 @@ describe('가시율 계산', () => {
   })
   it('바로 앞에 170cm 착석 관객이 있으면 아티스트 일부가 가려지고 머리 위 여유가 음수', () => {
     const sh = sampleShow(flatShow(), null)
-    const front: Person = { x: 0, z: 14.05, floorY: 0, crown: 1.32, posture: 'sit', stick: false }
+    const front: Person = { x: 0, z: 14.05, floorY: 0, crown: 1.32, posture: 'sit', phone: null }
     const m = evaluate(sh, eye, [front])
     expect(m.artist).toBeLessThan(1)
     expect(m.headroom).not.toBeNull()
@@ -208,7 +208,7 @@ describe('감사 r1 지적 2: 관객 후보는 대상별 시선 영역으로 고
   it('측면 스크린을 옆 사람이 가리면 0%', () => {
     const side: Screen = { id: 'side', x: E(5), y: E(1.15), z: E(15), w: E(0.1), h: E(0.1), yawDeg: E(-90) }
     const sh = sampleShow(showWith([box('main', 'stage', 0, -5, 18, 10, 1.5)], [side]), null)
-    const neighbor: Person = { x: 1, z: 15, floorY: 0, crown: 1.32, posture: 'sit', stick: false }
+    const neighbor: Person = { x: 1, z: 15, floorY: 0, crown: 1.32, posture: 'sit', phone: null }
     expect(evaluate(sh, { x: 0, y: 1.15, z: 15 }, [neighbor]).screens.side).toBe(0)
   })
   it('사전 필터로 버린 좌석은 가장 크게 서서 응원봉을 들어도 어떤 대상도 가리지 않는다', () => {
@@ -225,7 +225,7 @@ describe('감사 r1 지적 2: 관객 후보는 대상별 시선 영역으로 고
     const kept = new Set(relevantCrowdInput(show, { seats: all, standingZones: [], blocks: [wide] }, me.pos).seats)
     const dropped = all.filter((s) => !kept.has(s))
     expect(dropped.length).toBeGreaterThan(0)
-    const giants: Person[] = dropped.map((s) => ({ x: s.pos.x, z: s.pos.z, floorY: 0, crown: 2.3, posture: 'stand', stick: true }))
+    const giants: Person[] = dropped.map((s) => ({ x: s.pos.x, z: s.pos.z, floorY: 0, crown: 2.3, posture: 'stand', phone: phonePose(s.pos.x, s.pos.z, 2.3, { x: 0, z: -5 }, 1, 0.25) }))
     const sh = sampleShow(show, null)
     const eye = { x: me.pos.x, y: 1.15, z: me.pos.z }
     expect(evaluate(sh, eye, giants)).toEqual(evaluate(sh, eye, []))
@@ -287,5 +287,48 @@ describe('감사 r1 지적 6: 무대 정면 기준 각도 0–180°', () => {
     expect(view(0, 20)).toBeCloseTo(0, 5)
     expect(view(20, 0)).toBeCloseTo(90, 5)
     expect(view(0, -20)).toBeCloseTo(180, 5)
+  })
+})
+
+// ---- 관객 두 자세: 직접 보기 / 휴대폰 촬영 (설계 2026-12-01 5절) ----
+
+describe('선분 사이 거리', () => {
+  it('교차하면 0, 평행이면 간격, 끝점 밖이면 끝점까지', () => {
+    expect(segmentSegmentDistance({ x: -1, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }, { x: 0, y: 1, z: 0 })).toBeCloseTo(0, 9)
+    expect(segmentSegmentDistance({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0.5, z: 0 }, { x: 1, y: 0.5, z: 0 })).toBeCloseTo(0.5, 9)
+    expect(segmentSegmentDistance({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 3, y: 0, z: 0 }, { x: 3, y: 1, z: 0 })).toBeCloseTo(2, 9)
+  })
+})
+
+describe('휴대폰 든 관객', () => {
+  const eye = { x: 0, y: 1.505, z: 15 } // 160cm 기립
+  const stage = { x: 0, z: -5 }
+  it('손은 무대 쪽 앞으로 0.30m, 옆으로 0.15m, 정수리 + 들어 올린 높이에 있다', () => {
+    const pose = phonePose(0, 14, 1.75, stage, 1, 0.1)
+    expect(pose.hand.z).toBeCloseTo(14 - BODY.phone.forward, 9)
+    expect(pose.hand.x).toBeCloseTo(BODY.phone.side, 9) // 무대를 보는 사람의 오른쪽 = +X
+    expect(pose.hand.y).toBeCloseTo(1.85, 9)
+    expect(pose.shoulder.y).toBeCloseTo(1.75 - BODY.crownToShoulder, 9)
+  })
+  it('앞사람이 휴대폰을 들면 직접 볼 때보다 아티스트가 더 가려진다', () => {
+    const sh = sampleShow(flatShow(), null)
+    const base = { x: 0.12, z: 13.6, floorY: 0, crown: 1.62, posture: 'stand' as const }
+    const watch = evaluate(sh, eye, [{ ...base, phone: null }])
+    const film = evaluate(sh, eye, [{ ...base, phone: phonePose(base.x, base.z, base.crown, stage, -1, 0.1) }])
+    expect(film.artist).toBeLessThan(watch.artist)
+  })
+  it('휴대폰은 판정 후보 범위 안에 있다(멀리 뻗은 손도 누락되지 않음)', () => {
+    const pose = phonePose(0, 0, 1.7, { x: 0, z: -10 }, 1, 0)
+    const reach = Math.hypot(pose.hand.x, pose.hand.z) + BODY.phone.armRadius
+    expect(reach).toBeLessThan(0.45)
+  })
+  it('휴대폰 확률을 바꿔도 다른 관객의 키·자세는 그대로다(난수 소비 고정)', () => {
+    const show = { ...flatShow(0), floorBlocks: [grid] }
+    const seats = allSeats([grid]).map((s) => ({ key: `${s.row}:${s.number}`, pos: s.pos, seatHeight: s.seatHeight }))
+    const a = sampleCrowd(show, seats, [], { floor: { x: 99, y: 0, z: 99 } }, { phoneProbability: 0 }, createRng(3))
+    const b = sampleCrowd(show, seats, [], { floor: { x: 99, y: 0, z: 99 } }, { phoneProbability: 1 }, createRng(3))
+    expect(b.map((p) => p.crown)).toEqual(a.map((p) => p.crown))
+    expect(a.every((p) => p.phone === null)).toBe(true)
+    expect(b.every((p) => p.phone !== null)).toBe(true)
   })
 })
