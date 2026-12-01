@@ -1,10 +1,10 @@
 import { Html } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import type { BlockDelta } from '../engine/layout'
+import { allSeats, type BlockDelta } from '../engine/layout'
 import type { Seat, SeatBlock, Vec3 } from '../engine/types'
 import type { ComposedShow } from '../model/types'
 import type { Person, SampledShow } from '../engine/visibility'
@@ -111,6 +111,11 @@ const isMobile = () => typeof window !== 'undefined' && window.innerWidth < 768
 export function SeatViewScene(p: SceneProps) {
   const t = p.theme
   const mobile = isMobile()
+  const closedSeats = useMemo(() => allSeats(p.show.closedSections), [p.show.closedSections])
+  const closedTier = useMemo(() => {
+    const upper = new Set(p.show.closedSections.filter(b => b.floorY.v > 5).map(b => b.id))
+    return (id: string): ChairTier => upper.has(id) ? 'upper' : 'lower'
+  }, [p.show.closedSections])
   return (
     <Canvas
       dpr={[1, mobile ? 1.5 : 2]}
@@ -126,7 +131,7 @@ export function SeatViewScene(p: SceneProps) {
       <hemisphereLight args={[t.hemi.sky, t.hemi.ground, t.hemi.intensity]} />
       <Sun theme={t} center={p.orbit.target} />
       <Venue show={p.show} deltas={p.blockDeltas} theme={t} />
-      <StageKit show={p.sampled} theme={t} title={p.title} rotation={p.show.venueTransform.rotationYDeg} />
+      <StageKit show={p.sampled} theme={t} title={p.title} rotation={p.show.venueTransform.rotationYDeg} colors={p.show.production.screenColors} />
       <Chairs
         seats={p.seats}
         blocks={p.blocks}
@@ -135,6 +140,7 @@ export function SeatViewScene(p: SceneProps) {
         theme={t}
         onPick={p.stage === 'eye' ? undefined : p.onPickSeat}
       />
+      {closedSeats.length > 0 && <Chairs seats={closedSeats} blocks={p.show.closedSections} tierOf={closedTier} theme={t} />}
       <Crowd people={p.people} facing={p.facing} center={p.stage === 'eye' ? p.focus : p.pose.pos} overview={p.stage === 'overview'} theme={t} />
       {p.stage !== 'eye' && <SectionLabels blocks={p.blocks} seats={p.seats} zones={p.show.config.standingZones} theme={t} highlight={p.selectedBlock} />}
       {p.marker && p.stage !== 'eye' && <SeatMarker at={p.marker} color={t.id === 'day' ? '#ff7a1a' : '#ffb347'} />}

@@ -46,7 +46,7 @@ function useTitleTexture(text: string, aspect: number) {
     g.fillStyle = '#ffffff'
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    let size = Math.min(h * 0.16, 120)
+    let size = Math.min(h * 0.23, 120)
     const font = (px: number) => `700 ${px}px system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`
     g.font = font(size)
     while (g.measureText(text).width > w * 0.84 && size > 12) {
@@ -61,7 +61,7 @@ function useTitleTexture(text: string, aspect: number) {
   }, [text, aspect])
 }
 
-function LedScreen({ s, theme, title }: { s: SampledShow['screens'][number]; theme: Theme; title: string }) {
+function LedScreen({ s, theme, title, colors }: { s: SampledShow['screens'][number]; theme: Theme; title: string; colors?: [string,string] }) {
   const tex = useTitleTexture(title, s.w / Math.max(0.1, s.h))
   const mat = useMemo(
     () =>
@@ -70,14 +70,14 @@ function LedScreen({ s, theme, title }: { s: SampledShow['screens'][number]; the
         fragmentShader: screenFragment,
         uniforms: {
           uTime: { value: 0 },
-          uA: { value: new THREE.Color(theme.screen.a) },
-          uB: { value: new THREE.Color(theme.screen.b) },
+          uA: { value: new THREE.Color(colors?.[0] ?? theme.screen.a) },
+          uB: { value: new THREE.Color(colors?.[1] ?? theme.screen.b) },
           uBright: { value: theme.screen.brightness },
           uText: { value: tex },
         },
         toneMapped: false,
       }),
-    [theme, tex],
+    [theme, tex, colors],
   )
   useFrame((_, dt) => {
     mat.uniforms.uTime.value += dt
@@ -197,24 +197,27 @@ function Ruins({ s, theme }: { s: S; theme: Theme }) {
   return (
     <group position={[s.xv, s.yv, s.zv]}>
       <mesh position={[0, (s.hv * 0.75) / 2, 0]}>
-        <boxGeometry args={[s.wv, s.hv * 0.75, s.dv]} />
+        <boxGeometry args={[s.wv, s.hv * 0.75, s.dv * .96]} />
         <meshStandardMaterial color={theme.id === 'day' ? '#7d7a74' : '#1a1b20'} roughness={0.95} />
       </mesh>
       <mesh position={[-s.wv * 0.2, s.hv * 0.75 + (s.hv * 0.25) / 2, 0]}>
         <boxGeometry args={[s.wv * 0.45, s.hv * 0.25, s.dv * 0.8]} />
         <meshStandardMaterial color={theme.id === 'day' ? '#6f6c66' : '#16171c'} roughness={0.95} />
       </mesh>
-      {Array.from({ length: floors }, (_, i) => (
-        <mesh key={i} position={[0, 1.6 + i * 3, s.dv / 2 - 0.012]}>
-          <boxGeometry args={[s.wv * 0.8, 0.5, 0.02]} />
-          <meshBasicMaterial color={win} toneMapped={false} />
-        </mesh>
+      {Array.from({ length: floors }, (_, floor) => (
+        <group key={floor} position={[0, 1.6 + floor * 3, s.dv * .49]}>
+          {[-.37, -.19, 0, .19, .37].map((x, column) =>
+            (floor + column) % 4 !== 1 && <mesh key={x} position={[s.wv*x, 0, 0]}>
+              <planeGeometry args={[s.wv*.11, .96]} />
+              <meshBasicMaterial color={(floor + column) % 3 === 0 ? win : '#303b42'} toneMapped={false} />
+            </mesh>)}
+        </group>
       ))}
     </group>
   )
 }
 
-export function StageKit({ show, theme, title, rotation = 0 }: { show: SampledShow; theme: Theme; title: string; rotation?: number }) {
+export function StageKit({ show, theme, title, rotation = 0, colors }: { show: SampledShow; theme: Theme; title: string; rotation?: number; colors?: [string,string] }) {
   const main = show.structures.find((s) => s.kind === 'stage')
   const edge = useMemo(() => new THREE.Color(theme.stage.edge).multiplyScalar(theme.stage.edgeGlow), [theme])
   // 무대 구조물은 그림자를 드리우고 받는다(빛나는 화면·띠·빔은 제외)
@@ -242,7 +245,7 @@ export function StageKit({ show, theme, title, rotation = 0 }: { show: SampledSh
         return (
           <group key={s.id}>
             <mesh position={[s.xv, y0 + s.hv / 2, s.zv]}>
-              <boxGeometry args={[s.wv, s.hv, s.dv]} />
+              <boxGeometry args={[perform ? s.wv - .02 : s.wv, s.hv, perform ? s.dv - .02 : s.dv]} />
               <meshStandardMaterial color={perform ? theme.stage.body : theme.structure} roughness={0.75} metalness={0.1} />
             </mesh>
             {perform && (
@@ -266,7 +269,7 @@ export function StageKit({ show, theme, title, rotation = 0 }: { show: SampledSh
         )
       })}
       {show.screens.map((s) => (
-        <LedScreen key={s.id} s={s} theme={theme} title={title} />
+        <LedScreen key={s.id} s={s} theme={theme} title={title} colors={colors} />
       ))}
       {main && (
         <>

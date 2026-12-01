@@ -42,7 +42,10 @@ export function SectionLabels({
 }) {
   const items = useMemo(() => {
     const zoneItems = zones.map((z) => ({ id: z.id, text: z.label, pos: [z.x.v, z.floorY.v + 4, z.z.v] as [number, number, number], width: 9 }))
-    const visible = blocks.filter(b => b.kind === 'arc' || b.id === highlight || (!highlight && ['F1','F13','F25'].includes(b.id)))
+    const floorBlocks = blocks.filter(b => b.kind === 'grid')
+    const stride = Math.max(1, Math.ceil(floorBlocks.length / 3))
+    const floorLabels = new Set(floorBlocks.filter((_, i) => i % stride === 0).map(b => b.id))
+    const visible = blocks.filter(b => b.kind === 'arc' || (highlight ? b.id === highlight : floorLabels.has(b.id)))
     return [...zoneItems, ...visible.map((b) => {
       const own = seats.filter((s) => s.blockId === b.id)
       let x = 0
@@ -58,7 +61,7 @@ export function SectionLabels({
       const floor = b.kind === 'grid'
       return { id: b.id, text: b.label, pos: [x, top + (floor ? 3 : 5), z] as [number, number, number], width: floor ? 3.2 : 15 }
     })]
-  }, [blocks, seats, zones])
+  }, [blocks, seats, zones, highlight])
   const textures = useMemo(() => new Map(items.map((it) => [it.id, labelTexture(it.text, theme.sectionLabel.color)])), [items, theme])
   return (
     <group>

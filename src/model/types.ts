@@ -23,6 +23,8 @@ export interface Venue {
 
 /** 무대 디자인(투어 단위). 좌표 = 무대 좌표(본무대 앞 가장자리 중앙 바닥 원점, +Z = 객석) */
 export interface Production {
+  /** 자체 제작 LED 그래픽의 두 바탕색 */
+  screenColors?: [string, string]
   id: string
   title: string
   structures: Box[]
