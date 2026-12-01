@@ -78,7 +78,8 @@ export interface StandingZone {
 
 export interface Box {
   id: string
-  kind: 'stage' | 'runway' | 'console' | 'delay' | 'wall' | 'speaker'
+  /** set = 특수 세트(조각상·폐허 세트 등): 가림체지만 공연 영역은 아님 */
+  kind: 'stage' | 'runway' | 'console' | 'delay' | 'wall' | 'speaker' | 'set'
   /** 바닥 중심 위치 */
   x: Est
   z: Est
@@ -87,6 +88,8 @@ export interface Box {
   h: Est
   /** 바닥 높이(기본 0) */
   y?: Est
+  /** 화면 표현 힌트(엔진은 쓰지 않음). 모양은 항상 이 상자 안에 그린다 */
+  look?: 'statue' | 'ruins'
 }
 
 export interface Screen {
@@ -101,16 +104,6 @@ export interface Screen {
   yawDeg: Est
 }
 
-export interface VenueConfig {
-  id: string
-  name: string
-  type: VenueType
-  /** 시각 표현용 외곽 크기 */
-  shell: { width: number; depth: number; height: number; centerZ: number }
-  /** 공연과 무관한 고정석 */
-  fixedBlocks: SeatBlock[]
-}
-
 export interface ShowConfig {
   schema: 'show-config/0.1'
   id: string
@@ -120,7 +113,7 @@ export interface ShowConfig {
   /** 무대·돌출 무대·구조물. 모두 가림체이며 무대·돌출 무대 윗면은 시야 대상 */
   structures: Box[]
   screens: Screen[]
-  /** 공연별 플로어 좌석(고정석은 VenueConfig) */
+  /** 공연별 그라운드 좌석(공연장 고정석은 model/Venue.sections를 조합에서 따로 넘긴다) */
   floorBlocks: SeatBlock[]
   standingZones: StandingZone[]
   crowd: {

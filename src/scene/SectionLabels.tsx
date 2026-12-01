@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import type { Seat, SeatBlock } from '../engine/types'
+import type { Seat, SeatBlock, StandingZone } from '../engine/types'
 import type { Theme } from './theme'
 
 function labelTexture(text: string, color: string) {
@@ -19,9 +19,22 @@ function labelTexture(text: string, color: string) {
 }
 
 /** 구역 이름 표지(설계 6절). 전체·구역 보기에서만 보인다. 가림 판정과 무관한 안내 표시 */
-export function SectionLabels({ blocks, seats, theme, highlight }: { blocks: SeatBlock[]; seats: Seat[]; theme: Theme; highlight?: string }) {
+export function SectionLabels({
+  blocks,
+  seats,
+  zones = [],
+  theme,
+  highlight,
+}: {
+  blocks: SeatBlock[]
+  seats: Seat[]
+  zones?: StandingZone[]
+  theme: Theme
+  highlight?: string
+}) {
   const items = useMemo(() => {
-    return blocks.map((b) => {
+    const zoneItems = zones.map((z) => ({ id: z.id, text: z.label, pos: [z.x.v, z.floorY.v + 4, z.z.v] as [number, number, number], width: 7 }))
+    return [...zoneItems, ...blocks.map((b) => {
       const own = seats.filter((s) => s.blockId === b.id)
       let x = 0
       let z = 0
@@ -35,8 +48,8 @@ export function SectionLabels({ blocks, seats, theme, highlight }: { blocks: Sea
       z /= Math.max(1, own.length)
       const floor = b.kind === 'grid'
       return { id: b.id, text: b.label, pos: [x, top + (floor ? 3 : 5), z] as [number, number, number], width: floor ? 3.2 : 12 }
-    })
-  }, [blocks, seats])
+    })]
+  }, [blocks, seats, zones])
   const textures = useMemo(() => new Map(items.map((it) => [it.id, labelTexture(it.text, theme.sectionLabel.color)])), [items, theme])
   return (
     <group>
