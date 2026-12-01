@@ -1,38 +1,168 @@
-import { Canvas } from '@react-three/fiber'
-import { OrbitControls } from '@react-three/drei'
+import { useMemo, useState } from 'react'
+import { shows, venueOf } from './data/catalog'
+import { allSeats, blockRange, findSeat } from './engine/layout'
+import { createRng } from './engine/rng'
+import type { SeatBlock } from './engine/types'
+import {
+  computeView,
+  crowdForSample,
+  relevantCrowdInput,
+  sampleCrowd,
+  stageCenterOf,
+  type Percentiles,
+} from './engine/visibility'
+import type { ViewMode } from './scene/EyeCamera'
+import { SeatViewScene } from './scene/SeatViewScene'
 
-function PlaceholderStage() {
+type Scenario = 'typical' | 'worst' | 'best'
+
+const pctText = (p: Percentiles) => `${Math.round(p.p50 * 100)}%`
+const rangeText = (p: Percentiles) => `${Math.round(p.p10 * 100)}–${Math.round(p.p90 * 100)}%`
+
+function Bar({ label, p }: { label: string; p: Percentiles }) {
   return (
-    <group>
-      <mesh position={[0, 0.75, -5]}>
-        <boxGeometry args={[18, 1.5, 10]} />
-        <meshStandardMaterial color="#2b3245" />
-      </mesh>
-      <mesh position={[0, 6.5, -9.5]}>
-        <planeGeometry args={[12, 6.75]} />
-        <meshStandardMaterial color="#1b6fd1" emissive="#1b6fd1" emissiveIntensity={0.6} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 15]}>
-        <planeGeometry args={[60, 50]} />
-        <meshStandardMaterial color="#141824" />
-      </mesh>
-    </group>
+    <div className="bar">
+      <div className="bar-head">
+        <span>{label}</span>
+        <b>{pctText(p)}</b>
+      </div>
+      <div className="bar-track">
+        <div className="bar-range" style={{ left: `${p.p10 * 100}%`, width: `${Math.max(1, (p.p90 - p.p10) * 100)}%` }} />
+        <div className="bar-mid" style={{ left: `${p.p50 * 100}%` }} />
+      </div>
+      <div className="bar-sub">범위 {rangeText(p)} (최악–최선)</div>
+    </div>
   )
 }
 
 export default function App() {
+  const show = shows[0]
+  const venue = venueOf(show)
+  const blocks: SeatBlock[] = useMemo(() => [...show.floorBlocks, ...venue.fixedBlocks], [show, venue])
+  const seats = useMemo(() => allSeats(blocks), [blocks])
+  const crowdInput = useMemo(() => ({ seats, standingZones: show.standingZones }), [seats, show])
+
+  const [blockId, setBlockId] = useState('F21')
+  const [row, setRow] = useState(5)
+  const [num, setNum] = useState(5)
+  const [heightCm, setHeightCm] = useState(160)
+  const [posture, setPosture] = useState<'sit' | 'stand'>('sit')
+  const [scenario, setScenario] = useState<Scenario>('typical')
+  const [mode, setMode] = useState<ViewMode>('wide')
+
+  const block = blocks.find((b) => b.id === blockId) ?? blocks[0]
+  const range = useMemo(() => blockRange(block), [block])
+  const seat = findSeat(seats, block.id, row, num)
+
+  // 앉아서 볼 때는 주변 대부분이 앉아 있고, 기립 구간에는 대부분 일어선다고 본다 [가설: 공연 중 기립은 함께 일어나는 경우가 많음]
+  const crowdScenario = useMemo(() => ({ standingProbability: posture === 'sit' ? 0.03 : 0.92 }), [posture])
+
+  const result = useMemo(() => {
+    if (!seat) return null
+    return computeView(
+      show,
+      crowdInput,
+      { floor: seat.pos, seatHeight: seat.seatHeight, height: heightCm / 100, posture },
+      { samples: 32, scenario: crowdScenario },
+    )
+  }, [show, crowdInput, seat, heightCm, posture, crowdScenario])
+
+  const scene = useMemo(() => {
+    if (!seat || !result) return null
+    const k = result.sampleIndex[scenario]
+    const exact = crowdForSample(show, crowdInput, seat.pos, result.seed, k, crowdScenario)
+    // 시야에 영향이 없는 먼 관객은 화면용으로만 따로 만든다
+    const near = new Set(relevantCrowdInput(show, crowdInput, seat.pos).seats.map((s) => `${s.blockId}:${s.row}:${s.number}`))
+    const far = seats.filter((s) => !near.has(`${s.blockId}:${s.row}:${s.number}`))
+    const background = sampleCrowd(show, { seats: far, standingZones: [] }, seat.pos, crowdScenario, createRng(4242))
+    return { sampled: exact.show, people: [...exact.people, ...background] }
+  }, [show, crowdInput, seats, seat, result, scenario, crowdScenario])
+
+  const stageCenter = stageCenterOf(show)
+
   return (
     <div className="app">
-      <Canvas camera={{ position: [0, 1.15, 15], fov: 60 }}>
-        <color attach="background" args={['#07090f']} />
-        <ambientLight intensity={0.35} />
-        <directionalLight position={[5, 10, 5]} intensity={1.2} />
-        <PlaceholderStage />
-        <OrbitControls target={[0, 2, -5]} />
-      </Canvas>
-      <div className="overlay">
-        <h1>좌석 시야 미리보기</h1>
-        <p>개발 중인 테스트 화면입니다. 이번 주 안에 좌석 입력, 3D 시야, 비교 기능이 들어옵니다.</p>
+      {scene && result && seat ? (
+        <SeatViewScene
+          venue={venue}
+          show={scene.sampled}
+          people={scene.people}
+          eye={{ ...result.eye, y: result.eye.y }}
+          lookAt={{ x: stageCenter.x, y: stageCenter.y + 2, z: stageCenter.z }}
+          mode={mode}
+        />
+      ) : (
+        <div className="empty">좌석을 찾을 수 없습니다. 열·번호 범위를 확인해 주세요.</div>
+      )}
+
+      <div className="badge">시뮬레이션 · 추정값 포함 (데이터 등급 {show.dataGrade})</div>
+      {mode === 'scope' && <div className="scope-label">×3 확대 중 · 육안 아님</div>}
+
+      <div className="panel">
+        <div className="title">
+          <h1>{show.title}</h1>
+          <span>{venue.name} · {show.dates.join(', ')}</span>
+        </div>
+
+        <div className="row">
+          <label>
+            구역
+            <select value={block.id} onChange={(e) => { setBlockId(e.target.value); setRow(1); setNum(1) }}>
+              {blocks.map((b) => (
+                <option key={b.id} value={b.id}>{b.label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            열
+            <input type="number" min={range.rowMin} max={range.rowMax} value={row} onChange={(e) => setRow(Number(e.target.value))} />
+          </label>
+          <label>
+            번호
+            <input type="number" min={range.numMin} max={range.numMax} value={num} onChange={(e) => setNum(Number(e.target.value))} />
+          </label>
+        </div>
+        <div className="hint">이 구역: {range.rowMin}–{range.rowMax}열 · {range.numMin}–{range.numMax}번</div>
+
+        <label className="slider">
+          내 키 <b>{heightCm}cm</b>
+          <input type="range" min={140} max={200} value={heightCm} onChange={(e) => setHeightCm(Number(e.target.value))} />
+        </label>
+
+        <div className="seg">
+          <span>상황</span>
+          <button className={posture === 'sit' ? 'on' : ''} onClick={() => setPosture('sit')}>앉아서 볼 때</button>
+          <button className={posture === 'stand' ? 'on' : ''} onClick={() => setPosture('stand')}>다 같이 일어설 때</button>
+        </div>
+        <div className="hint">이 공연에서 일어서는 시간 비율(추정): {Math.round(show.crowd.standingProbability.v * 100)}% ± {Math.round(show.crowd.standingProbability.err * 100)}%</div>
+        <div className="seg">
+          <span>주변</span>
+          <button className={scenario === 'best' ? 'on' : ''} onClick={() => setScenario('best')}>최선</button>
+          <button className={scenario === 'typical' ? 'on' : ''} onClick={() => setScenario('typical')}>보통</button>
+          <button className={scenario === 'worst' ? 'on' : ''} onClick={() => setScenario('worst')}>최악</button>
+        </div>
+        <div className="seg">
+          <span>화면</span>
+          <button className={mode === 'wide' ? 'on' : ''} onClick={() => setMode('wide')}>넓게</button>
+          <button className={mode === 'real' ? 'on' : ''} onClick={() => setMode('real')}>실제 크기</button>
+          <button className={mode === 'scope' ? 'on' : ''} onClick={() => setMode('scope')}>망원경 ×3</button>
+        </div>
+
+        {result && (
+          <div className="results">
+            <Bar label="아티스트" p={result.artist} />
+            <Bar label="무대 바닥" p={result.stage} />
+            {result.screens.main && <Bar label="메인 스크린" p={result.screens.main} />}
+            <div className="facts">
+              <span>무대까지 {result.distance.toFixed(0)}m</span>
+              <span>측면각 {result.viewAngleDeg.toFixed(0)}°</span>
+              {result.headroom && (
+                <span>앞사람 머리 위 여유 {Math.round(result.headroom.p50 * 100)}cm</span>
+              )}
+            </div>
+          </div>
+        )}
+        <p className="note">드래그로 고개를 돌리고, 두 번 눌러 무대 쪽으로 되돌립니다. 무대·스크린 크기와 높이는 추정값입니다.</p>
       </div>
     </div>
   )

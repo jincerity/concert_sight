@@ -3,7 +3,7 @@ import { crownY, eyeY } from './body'
 import { clearanceOverCrown, segmentHitsBox, segmentHitsCylinder, segmentHitsEllipsoid } from './geometry'
 import { allSeats, blockSeats, findSeat, standingPoint } from './layout'
 import { createRng } from './rng'
-import { computeView, crowdForSample, evaluate, sampleShow, type Person } from './visibility'
+import { computeView, crowdForSample, evaluate, relevantCrowdInput, sampleShow, type Person } from './visibility'
 import type { GridBlock, ShowConfig } from './types'
 
 const E = (v: number, err = 0) => ({ v, err, prov: 'estimated' as const })
@@ -157,7 +157,12 @@ describe('몬테카를로', () => {
   it('대표 샘플을 같은 seed로 다시 만들 수 있다(화면과 숫자가 같은 기하)', () => {
     const r = computeView(show, { seats, standingZones: [] }, viewer, { samples: 12, seed: 99 })
     const again = crowdForSample(show, { seats, standingZones: [] }, viewer.floor, 99, r.sampleIndex.typical)
-    expect(again.people.length).toBe(seats.length - 1)
+    const near = relevantCrowdInput(show, { seats, standingZones: [] }, viewer.floor)
+    expect(again.people.length).toBe(near.seats.length)
+    expect(near.seats.length).toBeLessThan(seats.length)
+    // 같은 seed·샘플 번호로 다시 계산하면 같은 지표가 나온다
+    const m = evaluate(again.show, r.eye, again.people, { x: 0, y: 1.5, z: -5 })
+    expect(m.artist).toBeGreaterThanOrEqual(r.artist.p10 - 0.2)
     void createRng
   })
 })
