@@ -205,6 +205,30 @@ export function sampleCrowd(
   return people
 }
 
+/**
+ * 좌석 중 내 시야에 영향을 줄 수 있는 곳만 남긴다(나와 무대 사이, 40m 이내).
+ * 계산(computeView)과 3D 재현(crowdForSample)이 같은 목록을 써야 같은 관객 배치가 나온다.
+ */
+export function relevantCrowdInput(show: ShowConfig, crowd: CrowdInput, viewerFloor: Vec3): CrowdInput {
+  const c = stageCenterOf(show)
+  const ax = c.x - viewerFloor.x
+  const az = c.z - viewerFloor.z
+  const len = Math.hypot(ax, az) || 1
+  const ux = ax / len
+  const uz = az / len
+  const keep = (x: number, z: number) => {
+    const dx = x - viewerFloor.x
+    const dz = z - viewerFloor.z
+    const along = dx * ux + dz * uz
+    if (along <= 0.2 || along > Math.min(40, len + 25)) return false
+    return Math.abs(dx * uz - dz * ux) < 2.5 + along * 0.9
+  }
+  return {
+    seats: crowd.seats.filter((s) => keep(s.pos.x, s.pos.z)),
+    standingZones: crowd.standingZones,
+  }
+}
+
 export function stageCenterOf(show: ShowConfig): Vec3 {
   const main = show.structures.find((s) => s.kind === 'stage')
   return main ? { x: main.x, y: main.h.v, z: main.z } : { x: 0, y: 1.5, z: -5 }
@@ -289,6 +313,7 @@ export function computeView(
   const K = opts.samples ?? 48
   const seed = opts.seed ?? 20261201
   const stageCenter = stageCenterOf(show)
+  const near = relevantCrowdInput(show, crowd, viewer.floor)
   const stageRows: Metrics[] = []
   let eye: Vec3 = { x: viewer.floor.x, y: 0, z: viewer.floor.z }
   for (let k = 0; k < K; k++) {
@@ -307,7 +332,7 @@ export function computeView(
       slouch,
     })
     eye = { x: viewer.floor.x, y: ey, z: viewer.floor.z }
-    const people = sampleCrowd(show, crowd, viewer.floor, opts.scenario ?? {}, rng)
+    const people = sampleCrowd(show, near, viewer.floor, opts.scenario ?? {}, rng)
     stageRows.push(evaluate(sh, eye, people, stageCenter))
   }
   const stageVals = stageRows.map((m) => m.stage)
@@ -355,5 +380,5 @@ export function crowdForSample(
   // computeView와 같은 순서로 난수를 소비한다
   rng.within(BODY.sitRatio, 0.015)
   rng.within(0.025, 0.025)
-  return { show: sh, people: sampleCrowd(show, crowd, viewerFloor, scenario, rng) }
+  return { show: sh, people: sampleCrowd(show, relevantCrowdInput(show, crowd, viewerFloor), viewerFloor, scenario, rng) }
 }

@@ -1,0 +1,54 @@
+import type { ArcBlock, Est, GridBlock, Provenance } from '../src/engine/types'
+
+export const est = (v: number, err: number, prov: Provenance = 'estimated'): Est => ({ v, err, prov })
+
+/** 플로어 지정석 블록(평지) */
+export function floorBlock(
+  id: string,
+  x: number,
+  z: number,
+  opts: { rows?: number; seats?: number; dir?: 'L2R' | 'R2L' } = {},
+): GridBlock {
+  return {
+    kind: 'grid',
+    id,
+    label: id,
+    origin: { x, z },
+    rotationDeg: 0,
+    rows: opts.rows ?? 10,
+    seatsPerRow: opts.seats ?? 9,
+    seatPitch: est(0.5, 0.03),
+    rowPitch: est(0.95, 0.05),
+    floorY: est(0, 0.02, 'derived'),
+    riser: est(0, 0, 'official'),
+    seatHeight: est(0.44, 0.02),
+    stagger: false,
+    numbering: { rowStart: 1, seatStart: 1, dir: opts.dir ?? 'L2R' },
+  }
+}
+
+/** 경기장 고정 스탠드(원호) */
+export function standBlock(
+  id: string,
+  label: string,
+  startDeg: number,
+  endDeg: number,
+  opts: { center: { x: number; z: number }; radius: number; rows: number; floorY: number; riser: number },
+): ArcBlock {
+  return {
+    kind: 'arc',
+    id,
+    label,
+    center: opts.center,
+    radius: opts.radius,
+    startDeg,
+    endDeg,
+    rows: opts.rows,
+    seatPitch: est(0.5, 0.03),
+    rowPitch: est(0.85, 0.05),
+    floorY: est(opts.floorY, 0.5),
+    riser: est(opts.riser, 0.05),
+    seatHeight: est(0.42, 0.03),
+    numbering: { rowStart: 1, seatStart: 1, dir: 'L2R' },
+  }
+}
