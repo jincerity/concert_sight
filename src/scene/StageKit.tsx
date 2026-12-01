@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { SampledShow } from '../engine/visibility'
 
+import { ArrayTower, Landmark, Lattice } from './Hardware'
 import type { Theme } from './theme'
 
 const screenVertex = /* glsl */ `
@@ -24,7 +25,11 @@ void main() {
   c *= 0.82 + 0.18 * (1.0 - dot(p, p) * 2.0);
   float t = texture2D(uText, vUv).a;
   c = mix(c, vec3(1.0), t * 0.92);
-  gl_FragColor = vec4(c * uBright, 1.0);
+  vec2 margin = min(vUv, 1.0-vUv);
+  float panel = smoothstep(.006,.009,min(margin.x,margin.y));
+  vec2 seam = abs(fract(vUv * vec2(12.,6.)) - .5);
+  float joint = smoothstep(.484,.498,max(seam.x,seam.y));
+  gl_FragColor = vec4(mix(vec3(.024,.032,.042), c * uBright * (1.-.09*joint), panel),1.);
 }
 `
 
@@ -83,12 +88,6 @@ function LedScreen({ s, theme, title }: { s: SampledShow['screens'][number]; the
       <mesh material={mat}>
         <planeGeometry args={[s.w, s.h]} />
       </mesh>
-      {/* 화면 테두리·뒤판 */}
-      {/* 멀리서 깊이 충돌(깜빡임)이 없도록 화면과 30cm 떨어뜨린다 */}
-      <mesh position={[0, 0, -0.4]}>
-        <boxGeometry args={[s.w + 0.4, s.h + 0.4, 0.2]} />
-        <meshStandardMaterial color={theme.screen.frame} roughness={0.6} />
-      </mesh>
     </group>
   )
 }
@@ -131,49 +130,6 @@ function Beams({ x0, x1, y, z }: { x0: number; x1: number; y: number; z: number 
 
 type S = SampledShow['structures'][number]
 
-/** 딜레이 스피커 탑: 철골 기둥 4개 + 가로대 + 위에 매달린 스피커 줄(뒤쪽 관객을 향함). 상자 안에 그린다 */
-function DelayTower({ s, theme }: { s: S; theme: Theme }) {
-  const poles: Array<[number, number]> = [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ]
-  const hw = s.wv / 2 - 0.06
-  const hd = s.dv / 2 - 0.06
-  const braces = Math.max(1, Math.floor(s.hv / 2.2))
-  const speakers = 6
-  return (
-    <group position={[s.xv, s.yv, s.zv]}>
-      {poles.map(([px, pz], i) => (
-        <mesh key={i} position={[px * hw, s.hv / 2, pz * hd]}>
-          <boxGeometry args={[0.1, s.hv, 0.1]} />
-          <meshStandardMaterial color="#5b616d" metalness={0.7} roughness={0.35} />
-        </mesh>
-      ))}
-      {Array.from({ length: braces }, (_, i) => (
-        <group key={i} position={[0, ((i + 1) * s.hv) / (braces + 1), 0]}>
-          <mesh position={[0, 0, hd]}>
-            <boxGeometry args={[s.wv - 0.1, 0.06, 0.06]} />
-            <meshStandardMaterial color="#5b616d" metalness={0.7} roughness={0.35} />
-          </mesh>
-          <mesh position={[0, 0, -hd]}>
-            <boxGeometry args={[s.wv - 0.1, 0.06, 0.06]} />
-            <meshStandardMaterial color="#5b616d" metalness={0.7} roughness={0.35} />
-          </mesh>
-        </group>
-      ))}
-      {/* 스피커 줄(라인 어레이): 위에서 아래로 살짝 기울어진 상자들 */}
-      {Array.from({ length: speakers }, (_, i) => (
-        <mesh key={i} position={[0, s.hv - 0.5 - i * 0.42, 0.05 * i]} rotation={[0.04 * i, 0, 0]}>
-          <boxGeometry args={[s.wv * 0.85, 0.38, Math.min(0.7, s.dv * 0.6)]} />
-          <meshStandardMaterial color={theme.id === 'day' ? '#26292f' : '#111318'} roughness={0.6} />
-        </mesh>
-      ))}
-    </group>
-  )
-}
-
 /** 음향 콘솔(FOH) 천막 부스: 단 + 기둥 + 지붕 + 콘솔 책상. 상자 안에 그린다 */
 function FohBooth({ s, theme }: { s: S; theme: Theme }) {
   const hw = s.wv / 2 - 0.1
@@ -203,6 +159,10 @@ function FohBooth({ s, theme }: { s: S; theme: Theme }) {
         <boxGeometry args={[s.wv * 0.7, 0.9, s.dv * 0.3]} />
         <meshStandardMaterial color="#20232a" roughness={0.5} />
       </mesh>
+      {[-.22, 0, .22].map(x => <group key={x} position={[x*s.wv, 1.27, -hd*.3]} rotation={[-.25,0,0]}>
+        <mesh><boxGeometry args={[s.wv*.18,.23,.09]} /><meshStandardMaterial color="#323b45" /></mesh>
+        <mesh position={[0,0,.048]}><planeGeometry args={[s.wv*.145,.15]}/><meshBasicMaterial color="#5d9da5" /></mesh>
+      </group>)}
     </group>
   )
 }
@@ -245,7 +205,7 @@ function Ruins({ s, theme }: { s: S; theme: Theme }) {
         <meshStandardMaterial color={theme.id === 'day' ? '#6f6c66' : '#16171c'} roughness={0.95} />
       </mesh>
       {Array.from({ length: floors }, (_, i) => (
-        <mesh key={i} position={[0, 1.6 + i * 3, s.dv / 2 + 0.02]}>
+        <mesh key={i} position={[0, 1.6 + i * 3, s.dv / 2 - 0.012]}>
           <boxGeometry args={[s.wv * 0.8, 0.5, 0.02]} />
           <meshBasicMaterial color={win} toneMapped={false} />
         </mesh>
@@ -254,7 +214,7 @@ function Ruins({ s, theme }: { s: S; theme: Theme }) {
   )
 }
 
-export function StageKit({ show, theme, title }: { show: SampledShow; theme: Theme; title: string }) {
+export function StageKit({ show, theme, title, rotation = 0 }: { show: SampledShow; theme: Theme; title: string; rotation?: number }) {
   const main = show.structures.find((s) => s.kind === 'stage')
   const edge = useMemo(() => new THREE.Color(theme.stage.edge).multiplyScalar(theme.stage.edgeGlow), [theme])
   // 무대 구조물은 그림자를 드리우고 받는다(빛나는 화면·띠·빔은 제외)
@@ -273,7 +233,9 @@ export function StageKit({ show, theme, title }: { show: SampledShow; theme: The
       {show.structures.map((s) => {
         const y0 = s.yv
         const perform = s.kind === 'stage' || s.kind === 'runway'
-        if (s.kind === 'delay') return <DelayTower key={s.id} s={s} theme={theme} />
+        if (s.look === 'rig') return <group key={s.id} position={[s.xv,s.yv,s.zv]}><Lattice s={s} /></group>
+        if (s.look === 'board' || s.look === 'mast' || s.look === 'membrane') return <Landmark key={s.id} s={s} rotation={rotation} />
+        if (s.kind === 'delay') return <ArrayTower key={s.id} s={s} theme={theme} />
         if (s.kind === 'console') return <FohBooth key={s.id} s={s} theme={theme} />
         if (s.look === 'statue') return <Statue key={s.id} s={s} />
         if (s.look === 'ruins') return <Ruins key={s.id} s={s} theme={theme} />
@@ -286,15 +248,15 @@ export function StageKit({ show, theme, title }: { show: SampledShow; theme: The
             {perform && (
               // 무대 윗면 가장자리 띠(앞·좌·우)
               <>
-                <mesh position={[s.xv, y0 + s.hv + 0.01, s.zv + s.dv / 2 - 0.04]}>
+                <mesh position={[s.xv, y0 + s.hv - 0.018, s.zv + s.dv / 2 - 0.04]}>
                   <boxGeometry args={[s.wv, 0.03, 0.08]} />
                   <meshBasicMaterial color={edge} toneMapped={false} />
                 </mesh>
-                <mesh position={[s.xv - s.wv / 2 + 0.04, y0 + s.hv + 0.01, s.zv]}>
+                <mesh position={[s.xv - s.wv / 2 + 0.04, y0 + s.hv - 0.018, s.zv]}>
                   <boxGeometry args={[0.08, 0.03, s.dv]} />
                   <meshBasicMaterial color={edge} toneMapped={false} />
                 </mesh>
-                <mesh position={[s.xv + s.wv / 2 - 0.04, y0 + s.hv + 0.01, s.zv]}>
+                <mesh position={[s.xv + s.wv / 2 - 0.04, y0 + s.hv - 0.018, s.zv]}>
                   <boxGeometry args={[0.08, 0.03, s.dv]} />
                   <meshBasicMaterial color={edge} toneMapped={false} />
                 </mesh>
@@ -308,11 +270,6 @@ export function StageKit({ show, theme, title }: { show: SampledShow; theme: The
       ))}
       {main && (
         <>
-          {/* 무대 위 트러스 */}
-          <mesh position={[main.xv, main.yv + main.hv + 14, main.zv]}>
-            <boxGeometry args={[main.wv + 2, 0.5, 0.5]} />
-            <meshStandardMaterial color={theme.structure} metalness={0.5} roughness={0.5} />
-          </mesh>
           {theme.beams && <Beams x0={main.xv - main.wv / 2 + 2} x1={main.xv + main.wv / 2 - 2} y={main.yv + main.hv + 14} z={main.zv} />}
           {theme.stageWash.intensity > 0 && (
             <>
