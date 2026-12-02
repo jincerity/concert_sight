@@ -172,6 +172,8 @@ export function CameraRig({
     }
     if (inset.left > 0 || inset.bottom > 0) cam.setViewOffset(fullW, fullH, 0, inset.bottom, w, h)
     else cam.clearViewOffset()
+    // 멀리서 8개 트랙 레인과 바닥 덮개가 깊이 버퍼에서 겹치지 않게 한다.
+    cam.near=THREE.MathUtils.clamp(cur.current.pos.y*.022,.045,2.4)
     cam.updateProjectionMatrix()
 
     cam.position.copy(cur.current.pos)
