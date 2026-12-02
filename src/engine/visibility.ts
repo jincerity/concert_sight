@@ -376,7 +376,9 @@ function maxSeatShift(b: SeatBlock): number {
  * 계산(computeView)과 3D 재현(crowdForSample)이 같은 목록을 써서 같은 관객 배치가 나온다.
  */
 export function relevantCrowdInput(show: ShowConfig, crowd: CrowdInput, viewerFloor: Vec3): CrowdInput {
-  const pad = PERSON_PAD + 2 * Math.max(0, ...crowd.blocks.map(maxSeatShift))
+  const seatShift = Math.max(0, ...crowd.blocks.map(maxSeatShift))
+  const zoneShifts = crowd.standingZones.map(zone => Math.hypot(zone.x.err + zone.w.err / 2, zone.z.err + zone.d.err / 2))
+  const pad = PERSON_PAD + seatShift + Math.max(seatShift, ...zoneShifts)
   const discs: Disc[] = [
     ...show.structures.filter(isPerformArea).map((s) => ({
       x: s.x.v,
@@ -496,6 +498,8 @@ export interface Percentiles {
 
 /** 몬테카를로 한 회차의 전체 기하(무대·내 눈·관객) */
 export interface SampleDraw {
+  zones: { geom: ZoneGeom; zone: StandingZone }[]
+
   show: SampledShow
   eye: Vec3
   people: Person[]
@@ -567,7 +571,12 @@ function drawSample(show: ShowConfig, crowd: CrowdInput, viewer: ViewerInput, se
     const z = zones.find((q) => q.zone.id === viewer.zoneId)
     if (z) {
       const n = nominalZone(z.zone)
-      floor = { x: floor.x + (z.geom.x - n.x), y: floor.y + (z.geom.floorY - n.floorY), z: floor.z + (z.geom.z - n.z) }
+      // 가장자리에서 골랐을 때도 표본의 폭·깊이에 대해 같은 상대 위치를 유지한다.
+      floor = {
+        x: z.geom.x + (n.w ? (floor.x - n.x) * z.geom.w / n.w : 0),
+        y: floor.y + (z.geom.floorY - n.floorY),
+        z: z.geom.z + (n.d ? (floor.z - n.z) * z.geom.d / n.d : 0),
+      }
     }
   }
   const eye = {
@@ -589,7 +598,7 @@ function drawSample(show: ShowConfig, crowd: CrowdInput, viewer: ViewerInput, se
     maxZ: Math.max(...discs.map((d) => d.z + d.r)) + PERSON_PAD,
   } : undefined
   const people = sampleCrowd(show, seats, zones, { floor, seatKey: viewer.seat ? seatKey(viewer.seat) : undefined }, scenario, rng, bounds)
-  return { show: sh, eye, people, blockDeltas: deltas }
+  return { show: sh, eye, people, zones, blockDeltas: deltas }
 }
 
 /** 몬테카를로 시야 계산. 같은 seed면 같은 결과 */

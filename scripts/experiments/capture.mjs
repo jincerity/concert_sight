@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const [root, output, mode] = process.argv.slice(2)
+const [root, output, mode, checks] = process.argv.slice(2)
+const checkPreview = checks === '--check-preview'
 if (!root || !output || !['desktop', 'mobile', 'fixed'].includes(mode)) {
   throw new Error('빌드 디렉터리, 출력 디렉터리, desktop/mobile/fixed 중 한 모드가 필요합니다.')
 }
@@ -74,6 +75,8 @@ function instrument() {
     const render = renderer.render.bind(renderer)
     renderer.render = (scene, camera) => {
       if (scene.fog && camera.isPerspectiveCamera) {
+        meter.figureVisible = () => Boolean(scene.getObjectByName('stage-scale-figure'))
+        meter.projection = () => camera.projectionMatrix.elements[0]
         if (meter.overview) {
           camera.position.set(161, 156, 256)
           camera.lookAt(0, 4, 46)
@@ -144,6 +147,14 @@ try {
     }
     await send('Page.navigate', { url: base + '/?scene=' + artist + '#/show/' + slug })
     await until('window.meter?.frames.length >= 4')
+    if (checkPreview && artist === 'yoasobi') {
+      await until('document.querySelector(".sale-notice summary")?.textContent.includes("F21 구역 · 배치도에 표기")')
+      await evaluate('document.querySelector(".sale-notice summary").click()')
+      await until('document.querySelector(".sale-notice a")?.href.includes("prodId=214279")')
+      await evaluate('document.querySelector(".sale-notice details summary").click()')
+      await until('document.querySelector(".sale-notice details").innerText.includes("F29")')
+      await evaluate('document.querySelector(".sale-notice summary").click()')
+    }
     for (const view of ['overview', 'eye']) {
       if (view === 'eye') {
         await evaluate('meter.overview = false')
@@ -188,6 +199,36 @@ try {
           if (metrics!==await evaluate('document.querySelector(".results").innerText')) throw new Error('정보 복귀 후 시야 수치가 달라졌습니다.')
         }
       }
+    }
+    if (checkPreview) {
+      // 같은 표본에서 인물만 숨길 수 있고, 실제 크기·망원의 중앙 투영 길이는 1:3이어야 한다.
+      const results = await evaluate('document.querySelector(".results").innerText')
+      const figure = 'document.querySelector(".scale-figure input")'
+      await until('meter.figureVisible()')
+      await evaluate(figure + '.click()')
+      await until('!meter.figureVisible()')
+      await evaluate(figure + '.click()')
+      await until('meter.figureVisible()')
+      const setMode = label => evaluate('Array.from(document.querySelectorAll(".seg button")).find(b=>b.textContent===' + JSON.stringify(label) + ').click()')
+      await setMode('실제 크기')
+      await until('document.querySelector(".screen-scale")')
+      const settle = async () => {
+        const frame = await evaluate('meter.frames.length')
+        await until('meter.frames.length >= ' + (frame + 8))
+      }
+      await settle()
+      const real = await evaluate('meter.projection()')
+      if (mode === 'fixed' && artist === 'yoasobi') {
+        const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 88, fromSurface: true })
+        await writeFile(join(output, 'yoasobi-eye-real.jpg'), Buffer.from(data, 'base64'))
+      }
+      await setMode('망원경 ×3')
+      await settle()
+      const zoom = await evaluate('meter.projection()') / real
+      if (Math.abs(zoom - 3) > .01 || results !== await evaluate('document.querySelector(".results").innerText')) {
+        throw new Error('화각 또는 가시율 재현 오류 · 망원 배율 ' + zoom)
+      }
+      if (errors.length) throw new Error(errors.join('\n'))
     }
     await call('Target.closeTarget', { targetId })
     console.log(artist, mode)

@@ -366,3 +366,20 @@ it('같은 지붕에 속한 막 패널은 샘플에서 이음매 높이를 공�
   expect(next.yv).toBe(first.yv)
   expect(next.hv).toBe(first.hv)
 })
+
+it('스탠딩 가장자리를 선택하면 표본의 존 경계, 1인칭 눈 위치와 대표 가시율이 일치한다', () => {
+  const zone = { id: 'A', label: '스탠딩 A', x: E(2, 1), z: E(10, 1), w: E(8, 2), d: E(10, 3), floorY: E(0), density: E(1.3) }
+  const show = flatShow(0)
+  const crowd = { seats: [], blocks: [], standingZones: [zone] }
+  for (const [depth, side] of [[0, -1], [1, 1], [.75, .35]]) {
+    const viewer = { floor: standingPoint(zone, depth, side), zoneId: zone.id, seatHeight: 0, height: 1.6, posture: 'stand' as const }
+    const result = computeView(show, crowd, viewer, { samples: 6, seed: 19 })
+    for (const rep of Object.values(result.representative)) {
+      const draw = crowdForSample(show, crowd, viewer, result.seed, rep.k)
+      const mark = standingPoint(draw.zones[0].geom, depth, side)
+      expect(draw.eye.x).toBeCloseTo(mark.x, 10)
+      expect(draw.eye.z).toBeCloseTo(mark.z, 10)
+      expect(evaluate(draw.show, draw.eye, draw.people)).toEqual(rep.metrics)
+    }
+  }
+})

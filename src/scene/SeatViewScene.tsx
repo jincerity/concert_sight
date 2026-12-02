@@ -7,12 +7,14 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { allSeats, type BlockDelta } from '../engine/layout'
 import type { Seat, SeatBlock, Vec3 } from '../engine/types'
 import type { ComposedShow } from '../model/types'
-import type { Person, SampledShow } from '../engine/visibility'
+import type { Person, SampleDraw, SampledShow } from '../engine/visibility'
 import { CameraRig, type Inset, type Pose, type Stage, type ViewMode } from './CameraRig'
 import { Chairs, type ChairTier } from './Chairs'
 import { Crowd } from './Crowd'
 import { SectionLabels } from './SectionLabels'
 import { Sky } from './Sky'
+import type { DisplayScale } from './displayScale'
+import { StageReference } from './StageReference'
 import { StageKit } from './StageKit'
 import type { Theme } from './theme'
 import { Venue } from './Venue'
@@ -21,6 +23,7 @@ export interface SceneProps {
   /** 조합한 공연(공연장·배치·무대) */
   show: ComposedShow
   /** 대표 샘플의 무대(오차를 뽑은 값) */
+  zones: SampleDraw['zones']
   sampled: SampledShow
   title: string
   people: Person[]
@@ -32,6 +35,8 @@ export interface SceneProps {
   stage: Stage
   pose: Pose
   orbit: { target: Vec3; radius: number; height: number }
+  showScaleFigure: boolean
+  displayScale: DisplayScale
   mode: ViewMode
   inset: Inset
   seats: Seat[]
@@ -111,6 +116,7 @@ const isMobile = () => typeof window !== 'undefined' && window.innerWidth < 768
 export function SeatViewScene(p: SceneProps) {
   const t = p.theme
   const mobile = isMobile()
+  const mainStage = p.sampled.structures.find(part => part.kind === 'stage')
   const closedSeats = useMemo(() => allSeats(p.show.closedSections), [p.show.closedSections])
   const closedTier = useMemo(() => {
     const upper = new Set(p.show.closedSections.filter(b => b.floorY.v > 5).map(b => b.id))
@@ -130,8 +136,9 @@ export function SeatViewScene(p: SceneProps) {
       <EnvLight theme={t} />
       <hemisphereLight args={[t.hemi.sky, t.hemi.ground, t.hemi.intensity]} />
       <Sun theme={t} center={p.orbit.target} />
-      <Venue show={p.show} deltas={p.blockDeltas} theme={t} />
+      <Venue show={p.show} zones={p.zones} deltas={p.blockDeltas} theme={t} />
       <StageKit show={p.sampled} theme={t} title={p.title} rotation={p.show.venueTransform.rotationYDeg} colors={p.show.production.screenColors} motif={p.show.production.screenArt} />
+      {mainStage && p.stage === 'eye' && p.showScaleFigure && <StageReference stage={mainStage}/>}
       <Chairs
         focus={p.stage === 'eye' || p.stage === 'seat' ? p.focus : undefined}
         seats={p.seats}
@@ -143,14 +150,14 @@ export function SeatViewScene(p: SceneProps) {
       />
       {closedSeats.length > 0 && <Chairs seats={closedSeats} blocks={p.show.closedSections} tierOf={closedTier} theme={t} />}
       <Crowd production={p.show.production} people={p.people} facing={p.facing} center={p.stage === 'eye' ? p.focus : p.pose.pos} overview={p.stage === 'overview'} theme={t} />
-      {p.stage !== 'eye' && <SectionLabels blocks={p.blocks} seats={p.seats} zones={p.show.config.standingZones} theme={t} highlight={p.selectedBlock} />}
+      {p.stage !== 'eye' && <SectionLabels blocks={p.blocks} seats={p.seats} zones={p.zones} theme={t} highlight={p.selectedBlock} />}
       {p.marker && p.stage !== 'eye' && <SeatMarker at={p.marker} color={t.id === 'day' ? '#ff7a1a' : '#ffb347'} />}
       {p.marker && p.stage === 'seat' && p.card && (
         <Html position={[p.marker.x, p.marker.y + 1.5, p.marker.z]} zIndexRange={[20, 0]} style={{ transform: 'translate(-50%, -100%)' }}>
           <div className="seat-card-wrap">{p.card}</div>
         </Html>
       )}
-      <CameraRig stage={p.stage} pose={p.pose} orbit={p.orbit} mode={p.mode} inset={p.inset} />
+      <CameraRig stage={p.stage} pose={p.pose} orbit={p.orbit} mode={p.mode} displayScale={p.displayScale} inset={p.inset} />
       {/* 계단 현상을 완화하고 밤에 광원 주변만 번지게 한다. 정적 그림자는 인스턴스 배치가 바뀔 때 갱신한다. */}
       <EffectComposer multisampling={0}>
         {t.bloom ? <Bloom mipmapBlur luminanceThreshold={0.95} luminanceSmoothing={0.2} intensity={0.44} /> : <></>}

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import type { Seat, SeatBlock, StandingZone } from '../engine/types'
+import type { Seat, SeatBlock } from '../engine/types'
+import type { SampleDraw } from '../engine/visibility'
 import type { Theme } from './theme'
 
 function labelTexture(text: string, color: string) {
@@ -30,18 +31,18 @@ function labelTexture(text: string, color: string) {
 export function SectionLabels({
   blocks,
   seats,
-  zones = [],
+  zones,
   theme,
   highlight,
 }: {
   blocks: SeatBlock[]
   seats: Seat[]
-  zones?: StandingZone[]
+  zones: SampleDraw['zones']
   theme: Theme
   highlight?: string
 }) {
   const items = useMemo(() => {
-    const zoneItems = zones.map((z) => ({ id: z.id, text: z.label, pos: [z.x.v, z.floorY.v + 4, z.z.v] as [number, number, number], width: 9 }))
+    const zoneItems = zones.map(({ geom, zone }) => ({ id: geom.id, text: zone.label, pos: [geom.x, geom.floorY + 4, geom.z] as [number, number, number], width: 9 }))
     const floorBlocks = blocks.filter(b => b.kind === 'grid')
     const stride = Math.max(1, Math.ceil(floorBlocks.length / 3))
     const floorLabels = new Set(floorBlocks.filter((_, i) => i % stride === 0).map(b => b.id))

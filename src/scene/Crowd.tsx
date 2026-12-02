@@ -12,7 +12,7 @@ import { screenArt } from './ScreenArt'
 import type { Theme } from './theme'
 
 type Member = { person: Person; yaw: number; index: number }
-type Part = 'body' | 'head' | 'collar' | 'hood' | 'shoulder' | 'neck' | 'arm' | 'phone' | 'grip' | 'screen'
+type Part = 'contact' | 'body' | 'head' | 'collar' | 'hood' | 'shoulder' | 'neck' | 'arm' | 'phone' | 'grip' | 'screen'
 type Batch = { part: Part; geometry: THREE.BufferGeometry; members: Member[] }
 const up = new THREE.Vector3(0, 1, 0)
 const hash = (i: number) => (Math.imul(i ^ (i >>> 13), 2654435761) >>> 0) / 4294967296
@@ -112,6 +112,10 @@ function Instances({ label, batch, material, theme, hair }: { label: string; bat
       obj.rotation.set(0, yaw, 0)
       obj.scale.set(1, 1, 1)
       switch (batch.part) {
+        case 'contact':
+          obj.position.y = Math.max(0, p.floorY) + .006
+          obj.scale.set(.48, 1, p.posture === 'sit' ? .60 : .41)
+          break
         case 'body':
           // 체형 차이는 엔진 몸통 안에서만 만든다.
           obj.scale.set(.84 + .16*hash(index+729), shoulder - p.floorY, .86 + .14*hash(index+412))
@@ -171,7 +175,7 @@ function Instances({ label, batch, material, theme, hair }: { label: string; bat
     mesh.computeBoundingSphere()
     gl.shadowMap.needsUpdate = true
   }, [batch, gl, theme, hair])
-  return <instancedMesh name={label} ref={ref} args={[batch.geometry, material, batch.members.length]} castShadow={batch.part === 'body' || batch.part === 'head'} receiveShadow />
+  return <instancedMesh renderOrder={batch.part === 'contact' ? 1 : 0} name={label} ref={ref} args={[batch.geometry, material, batch.members.length]} castShadow={batch.part === 'body' || batch.part === 'head'} receiveShadow />
 }
 
 export function Crowd({ people, facing, center, overview, theme, production }: {
@@ -194,6 +198,7 @@ export function Crowd({ people, facing, center, overview, theme, production }: {
     collar.scale(1,1,.83)
     const shoulder = new THREE.SphereGeometry(1,8,4).scale(.056,.049,.061)
     return {
+      Contact: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
       GripR: gripGeometry(1), GripL: gripGeometry(-1), Collar: collar, Hood: foldedHood(), Shoulder: shoulder, FarBody: farBody(), FarHead: new THREE.SphereGeometry(1, 5, 3), Neck: neck, Arm: sleeve(), MidArm: sleeve(true),
       MidNeck: new THREE.CylinderGeometry(.78, .94, 1, 5, 1, true).translate(0, .5, 0),
       Handset: handset(), Phone: new THREE.BoxGeometry(.070, BODY.phone.height, .010), Screen: new THREE.PlaneGeometry(.061, .133),
@@ -227,7 +232,23 @@ export function Crowd({ people, facing, center, overview, theme, production }: {
     return texture
   },[production,theme.id])
   useEffect(()=>()=>display.dispose(),[display])
+  // 발밑과 의자 아래에서 가장 짙고 바깥으로 사라지는 접촉 그림자. 가까운 관객만 한 번에 그린다.
+  const contactMap = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 64
+    const context = canvas.getContext('2d')!
+    const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 31)
+    gradient.addColorStop(0, '#ffffff')
+    gradient.addColorStop(.4, '#bababa')
+    gradient.addColorStop(1, '#000000')
+    context.fillStyle = gradient
+    context.fillRect(0, 0, 64, 64)
+    return new THREE.CanvasTexture(canvas)
+  }, [])
+  useEffect(() => () => contactMap.dispose(), [contactMap])
   const materials = useMemo(() => ({
+    contact: new THREE.MeshBasicMaterial({ color: '#191c24', alphaMap: contactMap, transparent: true,
+      opacity: theme.id === 'day' ? .46 : .36, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
     tailored: garmentMaterial(clothMap), body: garmentMaterial(), arm: garmentMaterial(),
     grip: new THREE.MeshStandardMaterial({color: new THREE.Color(.63, .35, .23), roughness:.88}),
     hood: new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.93}),
@@ -241,7 +262,7 @@ export function Crowd({ people, facing, center, overview, theme, production }: {
     neck: new THREE.MeshStandardMaterial({ color: '#ba8267', roughness: .89 }),
     phone: new THREE.MeshStandardMaterial({ color: '#252832', roughness: .47, metalness: .28 }),
     screen: new THREE.MeshBasicMaterial({ map: display, color: new THREE.Color(theme.phoneScreen.color).multiplyScalar(theme.phoneScreen.glow), toneMapped: false }),
-  }), [theme, display, faceMap, clothMap])
+  }), [theme, display, faceMap, clothMap, contactMap])
   const batches = useMemo(() => {
     const groups = new Map<string, Batch>()
     const add = (key: string, part: Part, m: Member) => {
@@ -268,6 +289,7 @@ export function Crowd({ people, facing, center, overview, theme, production }: {
         add('Hair' + Math.floor(hash(index+883)*5) + lod, 'head', m)
         add(lod === 'Near' ? 'Neck' : 'MidNeck', 'neck', m)
         if (lod === 'Near') {
+          add('Contact', 'contact', m)
           add('Collar','collar',m)
           if (hash(index+995)<.37) add('Hood','hood',m)
           if (p.phone) {

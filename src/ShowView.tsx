@@ -9,6 +9,9 @@ import type { ChairTier } from './scene/Chairs'
 import { SeatViewScene } from './scene/SeatViewScene'
 import { THEMES, type ThemeId } from './scene/theme'
 
+import { defaultScale, type DisplayScale } from './scene/displayScale'
+import { SaleNoticePanel } from './SaleNoticePanel'
+
 type Scenario = 'typical' | 'worst' | 'best'
 
 const pct = (v: number) => `${Math.round(v * 100)}%`
@@ -97,20 +100,22 @@ export function ShowView({ show }: { show: ComposedShow }) {
   )
 
   // 처음 고르는 자리: 그라운드 첫 구역(지정석이면 5열 5번, 스탠딩이면 구역 가운데)
-  const initial: Spot = config.floorBlocks[0]
-    ? { kind: 'seat', blockId: config.floorBlocks[Math.min(20, config.floorBlocks.length - 1)].id, row: 5, num: 5 }
-    : zones[0]
-      ? { kind: 'zone', zoneId: zones[0].id, depth: 0.5, side: 0 }
-      : { kind: 'seat', blockId: blocks[0].id, row: 5, num: 5 }
-
   const [themeId, setThemeId] = useState<ThemeId>('day')
   const theme = THEMES[themeId]
   const [stage, setStage] = useState<Stage>('overview')
-  const [spot, setSpot] = useState<Spot>(initial)
+  const [spot, setSpot] = useState<Spot>(() => {
+    const floor = config.floorBlocks[Math.min(20, config.floorBlocks.length - 1)]
+    if (!floor && zones.length) return { kind: 'zone', zoneId: zones[0].id, depth: .5, side: 0 }
+    const block = floor ?? blocks[0]
+    const example = findSeat(seats, block.id, 5, 5)
+    return { kind: 'seat', blockId: block.id, row: example?.row ?? block.numbering.rowStart, num: example?.number ?? block.numbering.seatStart }
+  })
   const [heightCm, setHeightCm] = useState(160)
   const [posture, setPosture] = useState<'sit' | 'stand'>('sit')
   const [scenario, setScenario] = useState<Scenario>('typical')
   const [mode, setMode] = useState<ViewMode>('wide')
+  const [displayScale, setDisplayScale] = useState<DisplayScale>(() => defaultScale(window.innerWidth))
+  const [showScaleFigure, setShowScaleFigure] = useState(true)
   const [unobstructed, setUnobstructed] = useState(false)
   const viewOnly = stage === 'eye' && unobstructed
   useEffect(() => {
@@ -161,7 +166,7 @@ export function ShowView({ show }: { show: ComposedShow }) {
       .map((s) => ({ key: seatKey(s), ...perturbSeat(s, byId.get(s.blockId), exact.blockDeltas.get(s.blockId)) }))
     const me = viewer.seat ? seatKey(viewer.seat) : undefined
     const background = sampleCrowd(config, far, [], { floor: exact.eye, seatKey: me }, crowdScenario, createRng(4242))
-    return { sampled: exact.show, people: [...exact.people, ...background], eye: exact.eye, blockDeltas: exact.blockDeltas }
+    return { sampled: exact.show, zones: exact.zones, people: [...exact.people, ...background], eye: exact.eye, blockDeltas: exact.blockDeltas }
   }, [config, crowdInput, seats, blocks, viewer, result, scenario, crowdScenario])
 
   // 고른 구역의 중심(카메라·표지용)
@@ -207,7 +212,10 @@ export function ShowView({ show }: { show: ComposedShow }) {
   const back = () => setStage(stage === 'eye' ? 'seat' : stage === 'seat' ? 'block' : 'overview')
   const chooseArea = (id: string) => {
     if (zones.some((z) => z.id === id)) setSpot({ kind: 'zone', zoneId: id, depth: 0.5, side: 0 })
-    else setSpot({ kind: 'seat', blockId: id, row: 1, num: 1 })
+    else {
+      const selected = blocks.find(block => block.id === id)
+      if (selected) setSpot({ kind: 'seat', blockId: id, row: selected.numbering.rowStart, num: selected.numbering.seatStart })
+    }
   }
 
   const areaLabel = zone?.label ?? block?.label ?? ''
@@ -285,11 +293,14 @@ export function ShowView({ show }: { show: ComposedShow }) {
           pose={pose}
           orbit={orbit}
           mode={mode}
+          displayScale={displayScale}
+          showScaleFigure={showScaleFigure}
           inset={viewOnly ? {left:0,bottom:0} : inset}
           seats={seats}
           blocks={blocks}
           tierOf={tierOf}
           blockDeltas={scene.blockDeltas}
+          zones={scene.zones}
           selectedBlock={stage === 'overview' ? undefined : (zone?.id ?? block?.id)}
           marker={stage === 'overview' ? undefined : marker}
           card={card}
@@ -334,6 +345,10 @@ export function ShowView({ show }: { show: ComposedShow }) {
           <div className="summary">{show.meta.summary}</div>
         </div>
 
+        {(show.meta.saleNotices?.length || show.meta.status==='upcoming') ? (
+          <SaleNoticePanel show={show.meta} areaId={spot.kind==='seat' ? spot.blockId : spot.zoneId}
+            seat={spot.kind==='seat' && stage!=='overview' ? {row:spot.row,number:spot.num} : undefined} />
+        ) : null}
         {stage === 'overview' && (
           <>
             <div className="step">어느 구역인가요?</div>
@@ -380,7 +395,7 @@ export function ShowView({ show }: { show: ComposedShow }) {
                   </label>
                 </div>
                 <div className="hint">
-                  이 구역: {range.rowMin}–{range.rowMax}열 · {range.numMin}–{range.numMax}번
+                  모델의 좌석 범위 · {range.rowMin}–{range.rowMax}열 · {range.numMin}–{range.numMax}번
                 </div>
               </>
             ) : spot.kind === 'zone' ? (
@@ -434,7 +449,26 @@ export function ShowView({ show }: { show: ComposedShow }) {
               <Seg label="상황" value={posture} options={[['sit', '앉아서 볼 때'], ['stand', '다 같이 일어설 때']]} onChange={setPosture} />
             )}
             <Seg label="주변" value={scenario} options={[['best', '최선'], ['typical', '보통'], ['worst', '최악']]} onChange={setScenario} />
+            <label className="scale-figure"><input type="checkbox" checked={showScaleFigure} onChange={e=>setShowScaleFigure(e.target.checked)}/>
+              무대 중앙에 1.7m 기준 인물 표시
+            </label>
+            <p className="hint">인물은 크기 비교용입니다. 아티스트 가시율은 공연 영역 전체에서 계산합니다.</p>
             <Seg label="화면" value={mode} options={[['wide', '넓게'], ['real', '실제 크기'], ['scope', '망원경 ×3']]} onChange={setMode} />
+            {mode !== 'wide' && (
+              <details className="screen-scale">
+                <summary>화면 크기 보정 · 시청 거리 {displayScale.distanceCm}cm</summary>
+                <p>화면에 자를 대고 두 눈금 사이를 3cm로 맞추세요. 기본값은 화면 크기와 거리를 추정합니다.</p>
+                <span className="screen-ruler" style={{ width: displayScale.rulerPixels }} aria-hidden="true" />
+                <label>눈금 길이
+                  <input type="range" min={54} max={216} step={1} value={displayScale.rulerPixels}
+                    onChange={e => setDisplayScale({ ...displayScale, rulerPixels: Number(e.target.value) })} />
+                </label>
+                <label>눈에서 화면까지 {displayScale.distanceCm}cm
+                  <input type="range" min={20} max={120} step={1} value={displayScale.distanceCm}
+                    onChange={e => setDisplayScale({ ...displayScale, distanceCm: Number(e.target.value) })} />
+                </label>
+              </details>
+            )}
             {heightSlider}
             <p className="note">
               드래그로 고개를 돌리고, 두 번 눌러 무대 쪽으로 되돌립니다. 휴대폰을 든 관객 비율(추정 {pct(config.crowd.phoneProbability.v)} ±{' '}

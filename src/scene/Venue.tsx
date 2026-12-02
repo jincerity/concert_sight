@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { arcAxes, ZERO_DELTA, type BlockDelta } from '../engine/layout'
-import type { ArcBlock, SeatBlock, StandingZone } from '../engine/types'
+import { arcAxes, ZERO_DELTA, type BlockDelta, type ZoneGeom } from '../engine/layout'
+import type { ArcBlock, SeatBlock } from '../engine/types'
+import type { SampleDraw } from '../engine/visibility'
 import type { ComposedShow } from '../model/types'
 import { Concourse } from './Concourse'
 import type { Theme } from './theme'
@@ -142,11 +143,11 @@ function Stands({ blocks, deltas, color }: { blocks: SeatBlock[]; deltas?: Map<s
 }
 
 /** 스탠딩 구역 바닥 표시(구역 경계선). 시각 안내용이며 가림 판정과 무관 */
-function ZoneFloor({ zone, color }: { zone: StandingZone; color: string }) {
-  const w = zone.w.v
-  const d = zone.d.v
+function ZoneFloor({ zone, color }: { zone: ZoneGeom; color: string }) {
+  const w = zone.w
+  const d = zone.d
   const t = 0.12
-  const y = zone.floorY.v + 0.012
+  const y = zone.floorY + 0.012
   const edges: Array<[number, number, number, number]> = [
     [0, -d / 2, w, t],
     [0, d / 2, w, t],
@@ -154,7 +155,7 @@ function ZoneFloor({ zone, color }: { zone: StandingZone; color: string }) {
     [w / 2, 0, t, d],
   ]
   return (
-    <group position={[zone.x.v, y, zone.z.v]}>
+    <group position={[zone.x, y, zone.z]}>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[w, d]} />
         <meshStandardMaterial color={color} roughness={1} transparent opacity={0.35} depthWrite={false} />
@@ -173,7 +174,7 @@ function ZoneFloor({ zone, color }: { zone: StandingZone; color: string }) {
  * 공연장 외형. 바닥·트랙은 공연장 좌표로 그린 뒤 조합 변환(venueTransform)으로 무대 좌표에 놓고,
  * 스탠드는 무대 좌표로 옮긴 구역(열린 구역 + 닫은 구역)으로 그린다.
  */
-export function Venue({ show, deltas, theme }: { show: ComposedShow; deltas?: Map<string, BlockDelta>; theme: Theme }) {
+export function Venue({ show, zones, deltas, theme }: { show: ComposedShow; zones: SampleDraw['zones']; deltas?: Map<string, BlockDelta>; theme: Theme }) {
   const { venue, venueTransform: vt } = show
   const { width, depth, track } = venue.ground
   return (
@@ -189,7 +190,7 @@ export function Venue({ show, deltas, theme }: { show: ComposedShow; deltas?: Ma
         {venue.id === 'goyang-stadium' && <FieldCover theme={theme} />}
       </group>
       <Stands blocks={[...show.sections, ...show.closedSections]} deltas={deltas} color={theme.stand} />
-      {show.config.standingZones.map((z) => (
+      {zones.map(({ geom: z }) => (
         <ZoneFloor key={z.id} zone={z} color={theme.chair.floor} />
       ))}
     </group>
