@@ -1,5 +1,41 @@
 # 고양 공연장 3D 품질 비교 실험
 
+## 예매 공지와 1인칭 시야 보완 · 2026-12-02
+
+[확인] 요아소비의 플로어 F1–F29와 평지 지정석 안내를 공연 설정에 입력했다. F21을 선택하면 배치도 원문을 열 수 있다. 개별 열·번호의 판매 범위를 따로 발표한 근거는 이번 입력에 포함되지 않았다. 공지에 없는 고정석 6개 구역도 판매 범위 미확인으로 남겼다. `npm run review:show -- yoasobi-goyang-2027`로 신규 판본의 회차, 구역명, 좌석 양 끝, 중복·폐쇄 구역 충돌을 확인할 수 있다. [운영 절차](../../planning/2026-11-30-seat-view-planning.md#9-3-1-예매-공지에서-첫-시야-공개까지) · [예매처 원문](https://ticket.melon.com/performance/index.htm?prodId=214279)
+
+[확인] 구현 커밋은 `f649320`이다. 시야에 가장 큰 차이를 준 변경은 다음과 같다.
+
+- 1인칭에서는 무대 중앙의 1.7m 인물을 켜고 끌 수 있다. 앞사람의 머리와 휴대폰이 인물을 실제로 가린다. 자로 화면의 3cm를 맞추고 시청 거리를 입력하면 그 거리에서의 무대 각크기를 비교할 수 있다. 기기 보정 전에는 기본값을 쓴다. [요아소비 F21 5열 5번 · 실제 크기 모드 기본값](notice-preview/yoasobi-eye-real.jpg)
+- 가까운 관객 발밑에 접촉 그림자를 더했다. 상층석에서도 카메라의 가까운 절단면을 4.5cm로 유지해 근접 가림이 사라지는 문제를 줄였다. 확대하면 관객의 머리와 얼굴 형태가 여전히 반복된다.
+- 스탠딩 바닥의 경계·표지와 내 위치를 같은 표본으로 그린다. 존 폭이나 깊이 추정값이 바뀌면 앞·뒤·측면 가장자리에서 선택한 위치도 함께 움직인다. 이 때문에 중앙을 벗어난 위치의 가시율은 달라질 수 있다. 고정 검수 세 자리에서 32회 표본의 무대·아티스트·스크린 P10/P50/P90은 직전 실험과 일치했다. [계산 결과](notice-preview/engine.json)
+
+### 같은 좌석에서 비교하기
+
+[확인] 아래 12장은 `main`과 직전 실험의 좌표·회전과 일치한다. 각 장면의 이전 이미지는 아래 공연별 비교표에 있다. [카메라 기록](notice-preview/cameras.json)
+
+| 공연 | 전체 · 낮 | 전체 · 밤 | 내 시야 · 낮 | 내 시야 · 밤 |
+| --- | --- | --- | --- | --- |
+| 요아소비 | [전체 낮](notice-preview/yoasobi-overview-day.jpg) | [전체 밤](notice-preview/yoasobi-overview-night.jpg) | [좌석 낮](notice-preview/yoasobi-eye-day.jpg) | [좌석 밤](notice-preview/yoasobi-eye-night.jpg) |
+| 오아시스 | [전체 낮](notice-preview/oasis-overview-day.jpg) | [전체 밤](notice-preview/oasis-overview-night.jpg) | [좌석 낮](notice-preview/oasis-eye-day.jpg) | [좌석 밤](notice-preview/oasis-eye-night.jpg) |
+| 위켄드 | [전체 낮](notice-preview/weeknd-overview-day.jpg) | [전체 밤](notice-preview/weeknd-overview-night.jpg) | [좌석 낮](notice-preview/weeknd-eye-day.jpg) | [좌석 밤](notice-preview/weeknd-eye-night.jpg) |
+
+### 일반 빌드 성능과 검증 범위
+
+[확인] Apple M2의 Chrome에서 로컬 일반 빌드를 실행했다. 첫 3D 프레임 시간과 전체·좌석의 낮·밤 네 장면 FPS 범위를 기록했다. 휴대폰 크기는 390×844 에뮬레이션이다. [데스크톱 원자료](notice-preview/measurements.json) · [휴대폰 크기 원자료](notice-preview/measurements-mobile.json)
+
+| 공연 | 데스크톱 첫 3D · FPS | 휴대폰 크기 첫 3D · FPS |
+| --- | ---: | ---: |
+| 요아소비 | 1.47초 · 60.0 FPS | 1.88초 · 59.0–60.0 FPS |
+| 오아시스 | 3.23초 · 50.0–60.0 FPS | 1.45초 · 60.0 FPS |
+| 위켄드 | 2.82초 · 49.3–60.0 FPS | 2.40초 · 55.4–60.0 FPS |
+
+[확인] 첫 목록 화면의 첫 콘텐츠 표시는 데스크톱 0.39초, 휴대폰 크기 0.46초였다. `npm test` 60개 통과, `npm run build` 성공. 공연 화면 청크는 gzip 약 397kB이며 Vite의 크기 경고가 남는다. 캡처 도구에 `--check-preview`를 붙여 판매 원문의 연결, 인물 토글, 화면 중앙의 정확한 3배 투영과 가시율 유지도 검증했다.
+
+[가설] 준비된 공연장과 투어는 공지 당일에 운영자 작업 4시간 이내로 첫 검수 구역을 열 수 있다. 다음 두 공연에서 공지 확인부터 공개까지 걸린 시간과 직접 작업 시간을 따로 잰다. 실제 좌석 사진과의 가림 일치율, 휴대폰 실기기 성능, 신규 공연장 제작 시간은 이번 검증에서 측정하지 않았다.
+
+## 이전 비교 실험
+
 [확인] 기준은 `main`의 `232478f`, 1차 실험 기록은 `b77d626`, Golden Line을 반영한 최종 구현은 `6eefbb7`이다. 세 공연의 전체 보기와 내 시야를 낮·밤으로 촬영했다. 세 빌드 모두 12개 장면의 카메라 위치와 회전이 일치한다.
 
 ![직전 실험과 최종 화면. 위는 요아소비 전체, 아래는 오아시스 1인칭](golden-line/comparison.jpg)
