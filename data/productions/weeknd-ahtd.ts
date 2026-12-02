@@ -6,6 +6,7 @@ import { box, est } from '../helpers'
 export const weekndAhtd: Production = {
   id: 'weeknd-ahtd',
   title: 'The Weeknd After Hours Til Dawn 투어 무대',
+  screenArt: 'city',
   screenColors: ['#441e37', '#ad5937'],
   structures: [
     box('main', 'stage', est(0, 0, 'derived'), est(-9, 2, 'derived'), est(44, 6), est(18, 3), est(2.2, 0.5)),

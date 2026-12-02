@@ -1,8 +1,11 @@
 import { useFrame } from '@react-three/fiber'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { SampledShow } from '../engine/visibility'
 
+import { screenArt } from './ScreenArt'
+import { StageLights } from './StageLights'
+import type { Production } from '../model/types'
 import { ArrayTower, Landmark, Lattice } from './Hardware'
 import type { Theme } from './theme'
 
@@ -10,120 +13,37 @@ const screenVertex = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
 `
-// 자체 제작 화면: 느린 그라데이션(주기 약 12초) + 공연 제목 글자. 소용돌이·빠른 반복 무늬 금지(설계 4절)
-const screenFragment = /* glsl */ `
-uniform float uTime;
-uniform vec3 uA;
-uniform vec3 uB;
-uniform float uBright;
-uniform sampler2D uText;
+// 저속 밝기 변화와 LED 모듈 이음매. 픽셀보다 작은 이음선은 멀리서 사라진다.
+const screenFragment = `
+uniform sampler2D art;
+uniform float uTime, uBright;
 varying vec2 vUv;
 void main() {
-  float k = vUv.x * 0.65 + vUv.y * 0.35 + 0.22 * sin(uTime * 0.5);
-  vec3 c = mix(uA, uB, smoothstep(0.1, 0.9, k));
-  vec2 p = vUv - 0.5;
-  c *= 0.82 + 0.18 * (1.0 - dot(p, p) * 2.0);
-  float t = texture2D(uText, vUv).a;
-  c = mix(c, vec3(1.0), t * 0.92);
-  vec2 margin = min(vUv, 1.0-vUv);
-  float panel = smoothstep(.006,.009,min(margin.x,margin.y));
-  vec2 seam = abs(fract(vUv * vec2(12.,6.)) - .5);
-  float joint = smoothstep(.484,.498,max(seam.x,seam.y));
-  gl_FragColor = vec4(mix(vec3(.024,.032,.042), c * uBright * (1.-.09*joint), panel),1.);
+  vec2 edge=min(vUv,1.-vUv);
+  float panel=smoothstep(.007,.012,min(edge.x,edge.y));
+  vec2 grid=vUv*vec2(12.,7.);
+  vec2 pixel=max(fwidth(grid),vec2(.001));
+  vec2 seam=1.-smoothstep(vec2(.0),pixel+.013,min(fract(grid),1.-fract(grid)));
+  float joint=max(seam.x,seam.y)*(1.-smoothstep(.045,.24,max(pixel.x,pixel.y)));
+  vec3 paint=texture2D(art,vUv).rgb*(.98+.02*sin(.24*uTime));
+  gl_FragColor=vec4(mix(vec3(.013,.018,.024),paint*uBright*(1.-.19*joint),panel),1.);
 }
 `
 
-/** 공연 제목을 그린 투명 텍스처(시스템 글꼴, 한글 가능) */
-function useTitleTexture(text: string, aspect: number) {
-  return useMemo(() => {
-    const w = 1024
-    const h = Math.max(64, Math.round(w / Math.max(0.2, aspect)))
-    const cv = document.createElement('canvas')
-    cv.width = w
-    cv.height = h
-    const g = cv.getContext('2d')!
-    g.clearRect(0, 0, w, h)
-    g.fillStyle = '#ffffff'
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    let size = Math.min(h * 0.23, 120)
-    const font = (px: number) => `700 ${px}px system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`
-    g.font = font(size)
-    while (g.measureText(text).width > w * 0.84 && size > 12) {
-      size -= 4
-      g.font = font(size)
-    }
-    g.fillText(text, w / 2, h / 2)
-    const tex = new THREE.CanvasTexture(cv)
-    tex.colorSpace = THREE.SRGBColorSpace
-    tex.anisotropy = 4
-    return tex
-  }, [text, aspect])
-}
-
-function LedScreen({ s, theme, title, colors }: { s: SampledShow['screens'][number]; theme: Theme; title: string; colors?: [string,string] }) {
-  const tex = useTitleTexture(title, s.w / Math.max(0.1, s.h))
-  const mat = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        vertexShader: screenVertex,
-        fragmentShader: screenFragment,
-        uniforms: {
-          uTime: { value: 0 },
-          uA: { value: new THREE.Color(colors?.[0] ?? theme.screen.a) },
-          uB: { value: new THREE.Color(colors?.[1] ?? theme.screen.b) },
-          uBright: { value: theme.screen.brightness },
-          uText: { value: tex },
-        },
-        toneMapped: false,
-      }),
-    [theme, tex, colors],
-  )
-  useFrame((_, dt) => {
-    mat.uniforms.uTime.value += dt
-  })
+function LedScreen({s, theme, title, colors, motif}: {s: SampledShow['screens'][number]; theme: Theme; title: string; colors?: [string,string]; motif?: Production['screenArt']}) {
+  const tex=useMemo(()=>screenArt(motif,colors ?? [theme.screen.a,theme.screen.b], title,s.id,s.w/Math.max(.1,s.h)),[motif,colors,theme.screen.a,theme.screen.b,title,s.id,s.w,s.h])
+  useEffect(()=>()=>tex.dispose(),[tex])
+  const mat=useMemo(()=>new THREE.ShaderMaterial({
+    vertexShader:screenVertex,fragmentShader:screenFragment,
+    uniforms:{art:{value:tex},uTime:{value:0},uBright:{value:theme.id==='night'?2.85:1.14}},
+  }),[tex,theme.id])
+  useFrame((_,dt)=>{mat.uniforms.uTime.value+=dt})
   const yaw = (s.yawDeg * Math.PI) / 180
   return (
     <group position={[s.x, s.y, s.z]} rotation={[0, yaw, 0]}>
       <mesh material={mat}>
         <planeGeometry args={[s.w, s.h]} />
       </mesh>
-    </group>
-  )
-}
-
-/** 조명 빔(가짜 볼륨, 가산 혼합, 밤 공연만) — 가림 판정에는 쓰지 않는 시각 효과 */
-function Beams({ x0, x1, y, z }: { x0: number; x1: number; y: number; z: number }) {
-  const group = useRef<THREE.Group>(null)
-  const count = 6
-  const mat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: '#9cc8ff',
-        transparent: true,
-        opacity: 0.045,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }),
-    [],
-  )
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime()
-    group.current?.children.forEach((c, i) => {
-      c.rotation.z = Math.sin(t * 0.18 + i * 1.3) * 0.35
-      c.rotation.x = 0.55 + Math.cos(t * 0.13 + i * 0.9) * 0.15
-    })
-  })
-  return (
-    <group ref={group}>
-      {Array.from({ length: count }, (_, i) => (
-        <group key={i} position={[x0 + ((x1 - x0) * i) / (count - 1), y, z]}>
-          <mesh position={[0, -14, 0]} material={mat}>
-            <coneGeometry args={[2.2, 28, 24, 1, true]} />
-          </mesh>
-        </group>
-      ))}
     </group>
   )
 }
@@ -217,7 +137,7 @@ function Ruins({ s, theme }: { s: S; theme: Theme }) {
   )
 }
 
-export function StageKit({ show, theme, title, rotation = 0, colors }: { show: SampledShow; theme: Theme; title: string; rotation?: number; colors?: [string,string] }) {
+export function StageKit({ show, theme, title, rotation = 0, colors, motif }: { show: SampledShow; theme: Theme; title: string; rotation?: number; colors?: [string,string]; motif?: Production['screenArt'] }) {
   const main = show.structures.find((s) => s.kind === 'stage')
   const edge = useMemo(() => new THREE.Color(theme.stage.edge).multiplyScalar(theme.stage.edgeGlow), [theme])
   // 무대 구조물은 그림자를 드리우고 받는다(빛나는 화면·띠·빔은 제외)
@@ -236,7 +156,7 @@ export function StageKit({ show, theme, title, rotation = 0, colors }: { show: S
       {show.structures.map((s) => {
         const y0 = s.yv
         const perform = s.kind === 'stage' || s.kind === 'runway'
-        if (s.look === 'rig') return <group key={s.id} position={[s.xv,s.yv,s.zv]}><Lattice s={s} /></group>
+        if (s.look === 'rig') return <group key={s.id} position={[s.xv,s.yv,s.zv]}><Lattice s={s} /><StageLights rig={s} night={theme.beams} accent={colors?.[1] ?? theme.stage.edge} /></group>
         if (s.look === 'board' || s.look === 'mast' || s.look === 'membrane') return <Landmark key={s.id} s={s} rotation={rotation} />
         if (s.kind === 'delay') return <ArrayTower key={s.id} s={s} theme={theme} />
         if (s.kind === 'console') return <FohBooth key={s.id} s={s} theme={theme} />
@@ -269,16 +189,14 @@ export function StageKit({ show, theme, title, rotation = 0, colors }: { show: S
         )
       })}
       {show.screens.map((s) => (
-        <LedScreen key={s.id} s={s} theme={theme} title={title} colors={colors} />
+        <LedScreen key={s.id} s={s} theme={theme} title={title} colors={colors} motif={motif} />
       ))}
       {main && (
         <>
-          {theme.beams && <Beams x0={main.xv - main.wv / 2 + 2} x1={main.xv + main.wv / 2 - 2} y={main.yv + main.hv + 14} z={main.zv} />}
           {theme.stageWash.intensity > 0 && (
             <>
-              <pointLight position={[main.xv, main.yv + main.hv + 8, main.zv + 6]} intensity={180} distance={60} decay={1.6} color="#cfe2ff" />
-              {/* 객석 쪽으로 오는 약한 빛: 관객 윤곽을 살린다 */}
-              <directionalLight position={[main.xv, main.yv + main.hv + 10, main.zv]} intensity={theme.stageWash.intensity * 0.35} color={theme.stageWash.color} />
+              <pointLight position={[main.xv-main.wv*.38, main.yv+main.hv+10, main.zv+main.dv*.42]} intensity={360} distance={83} decay={1.45} color={colors?.[1] ?? '#ffcca1'} />
+              <pointLight position={[main.xv+main.wv*.39, main.yv+main.hv+7, main.zv+main.dv*.45]} intensity={240} distance={68} decay={1.45} color="#b8d3ff" />
             </>
           )}
         </>

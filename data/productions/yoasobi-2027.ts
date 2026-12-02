@@ -5,6 +5,7 @@ import { box, est } from '../helpers'
 export const yoasobi2027: Production = {
   id: 'yoasobi-2027',
   title: 'YOASOBI 2027 아시아 투어 무대',
+  screenArt: 'ribbons',
   screenColors: ['#413a75', '#ca727d'],
   structures: [
     box('main', 'stage', est(0, 0, 'derived'), est(-7, 1, 'derived'), est(26, 2), est(14, 2), est(1.8, 0.4)),
