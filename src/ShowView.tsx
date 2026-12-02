@@ -111,6 +111,19 @@ export function ShowView({ show }: { show: ComposedShow }) {
   const [posture, setPosture] = useState<'sit' | 'stand'>('sit')
   const [scenario, setScenario] = useState<Scenario>('typical')
   const [mode, setMode] = useState<ViewMode>('wide')
+  const [unobstructed, setUnobstructed] = useState(false)
+  const viewOnly = stage === 'eye' && unobstructed
+  useEffect(() => {
+    if (stage !== 'eye') { setUnobstructed(false); return }
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setUnobstructed(false)
+      if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName))) return
+      if (event.key.toLowerCase() === 'h') setUnobstructed(value=>!value)
+    }
+    window.addEventListener('keydown',key)
+    return ()=>window.removeEventListener('keydown',key)
+  },[stage])
   const panelRef = useRef<HTMLDivElement>(null)
   const inset = useInset(panelRef)
 
@@ -258,7 +271,7 @@ export function ShowView({ show }: { show: ComposedShow }) {
   )
 
   return (
-    <div className="app" data-theme={themeId}>
+    <div className="app" data-theme={themeId} data-view-only={viewOnly}>
       {scene && result && viewer ? (
         <SeatViewScene
           show={show}
@@ -272,7 +285,7 @@ export function ShowView({ show }: { show: ComposedShow }) {
           pose={pose}
           orbit={orbit}
           mode={mode}
-          inset={inset}
+          inset={viewOnly ? {left:0,bottom:0} : inset}
           seats={seats}
           blocks={blocks}
           tierOf={tierOf}
@@ -297,6 +310,10 @@ export function ShowView({ show }: { show: ComposedShow }) {
           </button>
         )}
         <div className="spacer" />
+        {stage === 'eye' && <button type="button" className="chip view-only" aria-pressed={viewOnly} aria-controls="seat-controls"
+          title="H · 시야 전환, Esc · 정보 보기" onClick={()=>setUnobstructed(value=>!value)}>
+          {viewOnly ? '정보 보기' : '시야만 보기'}
+        </button>}
         <div className="toggle">
           {(['day', 'night'] as const).map((id) => (
             <button key={id} className={themeId === id ? 'on' : ''} onClick={() => setThemeId(id)}>
@@ -308,7 +325,7 @@ export function ShowView({ show }: { show: ComposedShow }) {
       <div className="badge">시뮬레이션 · 추정값 포함 (데이터 등급 {show.meta.dataGrade})</div>
       {stage === 'eye' && mode === 'scope' && <div className="scope-label">×3 확대 중 · 육안 아님</div>}
 
-      <div className="panel" ref={panelRef}>
+      <div className="panel" id="seat-controls" ref={panelRef} hidden={viewOnly}>
         <div className="title">
           <h1>{show.meta.title}</h1>
           <span>

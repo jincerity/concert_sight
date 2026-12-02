@@ -33,6 +33,7 @@ const browser = spawn(process.env.CHROME_BIN ?? '/Applications/Google Chrome.app
 ], { stdio: ['ignore', 'ignore', 'inherit', 'pipe', 'pipe'] })
 const exited = once(browser, 'exit')
 const pending = new Map()
+const errors = []
 let nextId = 0
 let buffer = Buffer.alloc(0)
 function call(method, params = {}, sessionId) {
@@ -51,6 +52,8 @@ browser.stdio[4].on('data', chunk => {
     const end = buffer.indexOf(0)
     const message = JSON.parse(buffer.subarray(0, end))
     buffer = buffer.subarray(end + 1)
+    if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text)
+    if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') errors.push(message.params.args.map(arg=>arg.value ?? arg.description).join(' '))
     const entry = pending.get(message.id)
     if (!entry) continue
     pending.delete(message.id)
@@ -81,6 +84,18 @@ function instrument() {
           if (meter.frames.length === 1) requestAnimationFrame(t => { meter.firstMs = t })
           meter.camera = camera.position.toArray()
           meter.direction = camera.quaternion.toArray()
+        }
+        if (!meter.triangles) {
+          meter.triangles = () => {
+            const result={}
+            scene.traverse(mesh=>{
+              if (mesh.isInstancedMesh && mesh.name) {
+                const g=mesh.geometry
+                result[mesh.name]=(g.index?.count ?? g.attributes.position.count)/3
+              }
+            })
+            return result
+          }
         }
         if (!meter.gpu) {
           const gl = renderer.getContext()
@@ -115,6 +130,7 @@ try {
       throw new Error('대기 시간 초과 — ' + condition)
     }
     await send('Page.enable')
+    await send('Runtime.enable')
     await send('Emulation.setDeviceMetricsOverride', mode === 'mobile'
       ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }
       : { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
@@ -152,7 +168,25 @@ try {
         } else {
           Object.assign(row, { landingMs }, await evaluate('({firstMs:meter.firstMs,gpu:meter.gpu,fps:60000/(meter.frames.at(-1)-meter.frames.at(-61))})'))
         }
+        if (errors.length) throw new Error(errors.join('\n'))
         rows.push(row)
+        if (view === 'eye' && theme === 'night' && await evaluate('!!document.querySelector(".view-only")')) {
+          const metrics=await evaluate('document.querySelector(".results").innerText')
+          await evaluate('document.querySelector(".view-only").click()')
+          await until('document.querySelector(".panel").hidden && document.querySelector(".app").dataset.viewOnly==="true"')
+          const frame=await evaluate('meter.frames.length')
+          await until('meter.frames.length >= '+(frame+6))
+          if (mode==='fixed' && artist==='oasis') {
+            const triangles=await evaluate('meter.triangles()')
+            await writeFile(join(output,'mesh-triangles.json'),JSON.stringify(triangles,null,2)+'\n')
+            const {data}=await send('Page.captureScreenshot',{format:'jpeg',quality:90,fromSurface:true})
+            await writeFile(join(output,'oasis-unobstructed-night.jpg'),Buffer.from(data,'base64'))
+          }
+          await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
+          await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
+          await until('!document.querySelector(".panel").hidden')
+          if (metrics!==await evaluate('document.querySelector(".results").innerText')) throw new Error('정보 복귀 후 시야 수치가 달라졌습니다.')
+        }
       }
     }
     await call('Target.closeTarget', { targetId })
