@@ -1,6 +1,7 @@
 // 네 겹 설정(설계 2026-12-01 multi-venue 2절): 공연장 · 무대 디자인 · 배치 · 공연.
 // 조합(compose.ts)이 이 넷을 합쳐 엔진이 받는 ShowConfig(무대 좌표)로 바꾼다. 엔진은 이 파일을 모른다.
 import type { Box, Est, SeatBlock, Screen, ShowConfig, StandingZone } from '../engine/types'
+import type { SaleNotice } from './saleNotice'
 
 export type VenueKind = 'stadium' | 'dome' | 'arena' | 'hall' | 'theater' | 'club' | 'outdoor'
 
@@ -62,6 +63,7 @@ export interface ShowMeta {
   dates: string[]
   status: 'upcoming' | 'past'
   layoutId: string
+  saleNotices?: SaleNotice[]
   crowd: ShowConfig['crowd']
   dataGrade: ShowConfig['dataGrade']
   /**

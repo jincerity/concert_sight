@@ -1,19 +1,9 @@
 // Node 22.20: node --experimental-transform-types scripts/experiments/benchmark.mjs <소스 루트>
 import assert from 'node:assert/strict'
-import { registerHooks } from 'node:module'
+import '../register-types.mjs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-registerHooks({
-  resolve(specifier, context, next) {
-    try {
-      return next(specifier, context)
-    } catch (error) {
-      if (!specifier.startsWith('.') || error.code !== 'ERR_MODULE_NOT_FOUND') throw error
-      return next(specifier + '.ts', context)
-    }
-  },
-})
 const root = pathToFileURL(resolve(process.argv[2] ?? '.') + '/')
 const { allShows } = await import(new URL('src/data/catalog.ts', root))
 const { allSeats, standingPoint, findSeat } = await import(new URL('src/engine/layout.ts', root))

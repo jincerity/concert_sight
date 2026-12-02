@@ -20,6 +20,13 @@ export default function App() {
   const m = path.match(/^\/show\/([\w-]+)/)
   if (m) {
     const show = getShow(m[1])
+    if (show?.meta.status === 'upcoming' && show.meta.dataGrade === 'D') {
+      return <div className="notfound">
+        <h1>{show.meta.title}</h1>
+        <p>시야 준비 중 · 무대와 객석 배치를 확인하고 있습니다.</p>
+        <a href="#/">공연 목록으로</a>
+      </div>
+    }
     if (show) return <Suspense fallback={<div className="empty" role="status">공연장 불러오는 중…</div>}><ShowView key={show.meta.id} show={show} /></Suspense>
     return (
       <div className="notfound">

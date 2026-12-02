@@ -34,6 +34,17 @@ export const yoasobiGoyang: ShowMeta = {
   dates: ['2027-04-17'],
   status: 'upcoming',
   layoutId: yoasobiLayout.id,
+  saleNotices: [{
+    dates: ['2027-04-17'],
+    edition: '플로어 좌석 배치도',
+    checkedAt: '2026-12-01',
+    url: 'https://ticket.melon.com/performance/index.htm?prodId=214279',
+    areas: [{
+      ids: Array.from({ length: 29 }, (_, i) => 'F' + (i + 1)),
+      state: 'listed',
+      note: '플로어 F1–F29는 단차 없는 지정석입니다.',
+    }],
+  }],
   crowd: {
     standingProbability: est(0.5, 0.2),
     femaleRatio: est(0.6, 0.15),
