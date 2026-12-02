@@ -1,4 +1,4 @@
-Microsoft Rocketbox – Female_Adult_01.fbx (adapted mesh in audience.glb)
+Microsoft Rocketbox – Female_Adult_01.fbx, f001_body_color.tga, f001_head_color.tga (adapted geometry and textures in audience.glb)
 
 MIT License
 

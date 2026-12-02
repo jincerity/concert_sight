@@ -1,12 +1,13 @@
-"""Blender --background --factory-startup -P bake-audience.py -- 원본.fbx 출력.glb"""
+"""Blender --background --factory-startup -P bake-audience.py -- 원본.fbx 출력.glb 텍스처폴더"""
 import math
 import sys
+import tempfile
 from pathlib import Path
 
 import bpy
 from mathutils import Vector
 
-source, destination = sys.argv[sys.argv.index("--") + 1:]
+source, destination, texture_dir = sys.argv[sys.argv.index("--") + 1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.fbx(filepath=source, use_image_search=False, use_anim=False)
 avatar = next(obj for obj in bpy.context.scene.objects if obj.type == "MESH")
@@ -21,12 +22,33 @@ denim = (0.063, 0.099, 0.151)
 # 상의의 알파 채널을 염색 마스크로 쓴다.
 shirt = (1.0, 1.0, 1.0)
 created = []
+texture_cache = tempfile.TemporaryDirectory()
+materials = {}
+for part in ["body", "head"]:
+    image = bpy.data.images.load(str(Path(texture_dir) / f"f001_{part}_color.tga"))
+    image.scale(512, 512)
+    image.filepath_raw = str(Path(texture_cache.name) / f"{part}.jpg")
+    image.file_format = "JPEG"
+    image.save()
+    image.pack()
+    material = bpy.data.materials.new(f"Audience{part.title()}")
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    texture = nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    material.node_tree.links.new(texture.outputs["Color"], nodes.get("Principled BSDF").inputs["Base Color"])
+    materials[part] = material
 
 
-def emit(name, coords, triangles, colors, budget):
+def emit(name, coords, triangles, colors, budget, uvs=None, material=None):
     data = bpy.data.meshes.new(name)
     data.from_pydata(coords, [], triangles)
     data.update()
+    if uvs is not None:
+        uv = data.uv_layers.new(name="UVMap")
+        for loop, coord in zip(uv.data, uvs):
+            loop.uv = coord
+        data.materials.append(material)
     obj = bpy.data.objects.new(name, data)
     bpy.context.collection.objects.link(obj)
     color = data.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")
@@ -42,7 +64,9 @@ def emit(name, coords, triangles, colors, budget):
     # 단순화 도중 이동한 꼭짓점까지 각 해부학적 판정체 안에 고정한다.
     for vert in obj.data.vertices:
         q = vert.co
-        if name.startswith("Face") and q.length > .943:
+        if name.startswith("Hair") and q.length > 1:
+            q.normalize()
+        elif name.startswith("Face") and q.length > .943:
             q.normalize()
             q *= .943
         elif name.startswith(("Sit", "Stand")):
@@ -61,7 +85,17 @@ def export_part(name, faces, vertex, budget):
     ids = sorted({i for f in faces for i in f.vertices})
     indices = {index: new for new, index in enumerate(ids)}
     values = [vertex(i) for i in ids]
-    emit(name, [v[0] for v in values], [[indices[i] for i in f.vertices] for f in faces], [v[1] for v in values], budget)
+    coords = None
+    material = None
+    colors = [v[1] for v in values]
+    if name.endswith("Near"):
+        uv = mesh.uv_layers.active.data
+        coords = [tuple(uv[k].uv) for f in faces for k in f.loop_indices]
+        face = name.startswith("Face")
+        material = materials["head" if face else "body"]
+        if face:
+            colors = [(.20,.15,.13) if c == hair else (1.,1.,1.) for c in colors]
+    emit(name, [v[0] for v in values], [[indices[i] for i in f.vertices] for f in faces], colors, budget, coords, material)
 
 
 def head_vertex(i):
@@ -85,26 +119,33 @@ def head_vertex(i):
 
 
 face_mesh = [f for f in mesh.polygons if f.material_index == 1 and sum(points[i].z for i in f.vertices) / len(f.vertices) > 1.51 and min(points[i].y for i in f.vertices) < .14]
-for lod, budget in [("Near", 590), ("Mid", 74)]:
+for lod, budget in [("Near", 555), ("Mid", 74)]:
     export_part("Face" + lod, face_mesh, head_vertex, budget)
 
-# 세 가지 헤어 라인. 왕관점은 (0,0,1), 모든 점은 단위 구 안이다.
-for style in range(3):
+# 다섯 가지 헤어 라인. 왕관점은 (0,0,1), 모든 점은 단위 구 안이다.
+for style in range(5):
     for lod, steps, rings in [("Near", 32, 8), ("Mid", 12, 3)]:
         vertices, colors, triangles = [(0, 0, 1)], [hair], []
         for row in range(1, rings + 1):
             for j in range(steps):
                 angle = 2 * math.pi * j / steps
                 front = math.sin(angle)
-                edge = [1.56, 1.89, 2.09][style] - [.43, .71, .78][style] * front + (.12 + .025 * style) * math.sin(3 * angle + style)
-                edge += (.14 * style) * (1 - front) / 2
+                edge = [1.56, 1.91, 2.02, 1.62, 1.97][style] - [.43, .73, .78, .38, .57][style] * front
+                edge += [.11, .15, .17, .20, .23][style] * math.sin(3*angle + style)
+                edge += [.05, .10, .15, .10, .12][style] * math.cos(angle - .4)
+                edge += .065 * math.sin((13+style)*angle + .4*math.sin(3*angle))
                 polar = edge * row / rings
-                groove = .975 + .021 * math.cos((9 + style) * angle + polar * (2 + style) + style)
+                sweep = angle + .17*math.sin(polar*2 + style) + .08*math.sin(angle*3 + polar)
+                groove = .969 + .028*math.cos((9+style)*sweep + polar*(2+style))
+                if style == 3:
+                    groove *= .97 - .045*math.sin(polar*2)*math.cos(angle)
+                if style == 4:
+                    groove *= .98 - .075*math.sin(polar)*math.cos(angle+.8)
                 radius = groove * math.sin(polar)
                 # 묶은 머리의 뒤통수에는 둥글게 모은 머리카락이 들어갈 공간을 남긴다.
                 depth = radius * front * (.81 if style == 2 and front < 0 else 1)
                 vertices.append((radius * math.cos(angle), depth, groove * math.cos(polar)))
-                colors.append(tuple(v * (.68 + .40 * groove + .16 * math.cos(10 * angle + polar)) * (1 + .42 * style) for v in hair))
+                colors.append(tuple(v * (.78 + .24*math.cos(11*sweep+polar) + .14*math.sin(3*angle))*[1.12,1.52,1.37,.98,2.08][style] for v in hair))
                 a = 1 + (row - 1) * steps + j
                 b = 1 + (row - 1) * steps + (j + 1) % steps
                 if row == 1:
@@ -196,7 +237,7 @@ def body_geometry(sit, raised):
             color = (shade, shade, shade, 0)
         return (vx, vy, min(1, max(0, value.z / height))), color
     faces = [f for f in mesh.polygons if f.material_index == 0 and (not raised or sum(arm_weight(i, raised) for i in f.vertices)/len(f.vertices) < .6)]
-    for lod, budget in [("Near", 1170), ("Mid", 136)]:
+    for lod, budget in [("Near", 1010), ("Mid", 136)]:
         export_part(("Sit" if sit else "Stand") + (raised or "Watch") + lod, faces, vertex, budget)
 
 
@@ -207,5 +248,5 @@ bpy.ops.object.select_all(action="DESELECT")
 for obj in created:
     obj.select_set(True)
 Path(destination).parent.mkdir(parents=True, exist_ok=True)
-bpy.ops.export_scene.gltf(filepath=destination, export_format="GLB", use_selection=True, export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=True, export_animations=False, export_texcoords=False)
+bpy.ops.export_scene.gltf(filepath=destination, export_format="GLB", use_selection=True, export_materials="EXPORT", export_image_format="JPEG", export_image_quality=84, export_vertex_color="ACTIVE", export_all_vertex_colors=True, export_animations=False, export_texcoords=True)
 

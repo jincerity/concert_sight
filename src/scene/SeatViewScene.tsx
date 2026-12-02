@@ -131,8 +131,9 @@ export function SeatViewScene(p: SceneProps) {
       <hemisphereLight args={[t.hemi.sky, t.hemi.ground, t.hemi.intensity]} />
       <Sun theme={t} center={p.orbit.target} />
       <Venue show={p.show} deltas={p.blockDeltas} theme={t} />
-      <StageKit show={p.sampled} theme={t} title={p.title} rotation={p.show.venueTransform.rotationYDeg} colors={p.show.production.screenColors} />
+      <StageKit show={p.sampled} theme={t} title={p.title} rotation={p.show.venueTransform.rotationYDeg} colors={p.show.production.screenColors} motif={p.show.production.screenArt} />
       <Chairs
+        focus={p.stage === 'eye' || p.stage === 'seat' ? p.focus : undefined}
         seats={p.seats}
         blocks={p.blocks}
         deltas={p.blockDeltas}
@@ -141,7 +142,7 @@ export function SeatViewScene(p: SceneProps) {
         onPick={p.stage === 'eye' ? undefined : p.onPickSeat}
       />
       {closedSeats.length > 0 && <Chairs seats={closedSeats} blocks={p.show.closedSections} tierOf={closedTier} theme={t} />}
-      <Crowd people={p.people} facing={p.facing} center={p.stage === 'eye' ? p.focus : p.pose.pos} overview={p.stage === 'overview'} theme={t} />
+      <Crowd production={p.show.production} people={p.people} facing={p.facing} center={p.stage === 'eye' ? p.focus : p.pose.pos} overview={p.stage === 'overview'} theme={t} />
       {p.stage !== 'eye' && <SectionLabels blocks={p.blocks} seats={p.seats} zones={p.show.config.standingZones} theme={t} highlight={p.selectedBlock} />}
       {p.marker && p.stage !== 'eye' && <SeatMarker at={p.marker} color={t.id === 'day' ? '#ff7a1a' : '#ffb347'} />}
       {p.marker && p.stage === 'seat' && p.card && (
