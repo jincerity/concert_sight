@@ -249,4 +249,3 @@ for obj in created:
     obj.select_set(True)
 Path(destination).parent.mkdir(parents=True, exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=destination, export_format="GLB", use_selection=True, export_materials="EXPORT", export_image_format="JPEG", export_image_quality=84, export_vertex_color="ACTIVE", export_all_vertex_colors=True, export_animations=False, export_texcoords=True)
-
