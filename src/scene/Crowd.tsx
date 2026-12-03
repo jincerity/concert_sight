@@ -6,30 +6,63 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BODY } from '../engine/body'
 import type { Vec3 } from '../engine/types'
 import type { Person } from '../engine/visibility'
-import { garmentMaterial, hairMaterial } from './AudienceMaterials'
+import { audienceModelUrl, avatarDepthMaterial, garmentMaterial, hairMaterial } from './AudienceMaterials'
 import type { Production } from '../model/types'
 import { screenArt } from './ScreenArt'
 import type { Theme } from './theme'
 
 type Member = { person: Person; yaw: number; index: number }
-type Part = 'contact' | 'body' | 'head' | 'collar' | 'hood' | 'shoulder' | 'neck' | 'arm' | 'phone' | 'grip' | 'screen'
+type Part = 'contact' | 'body' | 'head' | 'arm' | 'phone' | 'grip' | 'screen'
 type Batch = { part: Part; geometry: THREE.BufferGeometry; members: Member[] }
 const up = new THREE.Vector3(0, 1, 0)
-const hash = (i: number) => (Math.imul(i ^ (i >>> 13), 2654435761) >>> 0) / 4294967296
+function hash(i: number) {
+  i = Math.imul(i ^ (i >>> 16), 0x21f0aaad)
+  i = Math.imul(i ^ (i >>> 15), 0x735a2d97)
+  return ((i ^ (i >>> 15)) >>> 0) / 4294967296
+}
 
-function farBody() {
-  const g = new THREE.LatheGeometry([[.10, 0], [.13, .47], [.125, .56], [.174, .91], [.12, .985], [.043, 1]].map(([r, y]) => new THREE.Vector2(r, y)), 5)
-  const colors = []
-  for (let i = 0; i < g.attributes.position.count; i++) {
-    colors.push(...(g.attributes.position.getY(i) < .53 ? [.055, .075, .10, 1] : [.90, .90, .90, 0]))
+/** 원거리에서도 어깨선·허리·두 다리가 읽히게 한 메시로 합친다. 높이는 발바닥~어깨의 비율. */
+function farBody(seated: boolean) {
+  const hip = seated ? .45 : .55
+  const profile = [[.105, hip-.025], [.136, hip+.05], [.123, hip+.15], [.166, .91], [.12, .972], [.044, 1]]
+  const torso = new THREE.LatheGeometry(profile.map(([r,y]) => new THREE.Vector2(r,y)), 6)
+  torso.scale(1, 1, .70)
+  const parts = [torso]
+  for (const side of [-1,1]) {
+    const leg = new THREE.LatheGeometry([[.043,0],[.056,hip*.52],[.072,hip+.05]].map(([r,y]) => new THREE.Vector2(r,y)), 4)
+    const pos = leg.attributes.position
+    for (let i=0; i<pos.count; i++) {
+      const y = pos.getY(i)
+      const bend = seated ? .075 + .037*Math.sin(Math.PI*y/hip)-.14*y*y : .013
+      pos.setXYZ(i, pos.getX(i)+side*.065, y, pos.getZ(i)*.80-bend)
+    }
+    leg.computeVertexNormals()
+    parts.push(leg)
   }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4))
-  g.scale(1, 1, .72)
+  parts.forEach((part,index) => {
+    const shade = index ? [.055,.075,.10,1] : [.88,.88,.88,0]
+    const colors = Array.from({length:part.attributes.position.count}, () => shade).flat()
+    part.setAttribute('color', new THREE.Float32BufferAttribute(colors,4))
+  })
+  const result = mergeGeometries(parts)!
+  parts.forEach(part => part.dispose())
+  return result
+}
+
+function farHead() {
+  const g = new THREE.SphereGeometry(1, 6, 4)
+  const pos = g.attributes.position
+  const colors = []
+  for (let i=0; i<pos.count; i++) {
+    const hairline = -.1 - .71*pos.getZ(i)
+    colors.push(...(pos.getY(i) > hairline ? [.069,.043,.031] : [.43,.24,.16]))
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors,3))
   return g
 }
 
 function sleeve(simplified = false) {
-  const profile = simplified ? [[.77, 0], [.82, .38], [.62, .42], [.40, 1]] : [[.72, 0], [.90, .10], [.77, .31], [.87, .375], [.83, .39], [.60, .395], [.56, .49], [.70, .58], [.49, .79], [.34, .91], [.38, .97], [.25, 1]]
+  const profile = simplified ? [[.50, -.065], [.94, .07], [.82, .42], [.58, .64], [.40, 1]] : [[.48, -.065], [.7, -.03], [.89, .014], [.95, .11], [.81, .29], [.84, .365], [.83, .39], [.64, .396], [.61, .49], [.68, .58], [.49, .79], [.34, .91], [.38, .97], [.25, 1]]
   const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), simplified ? 5 : 9)
   const colors = []
   const pos = g.attributes.position
@@ -72,31 +105,7 @@ function handset() {
   return new THREE.ExtrudeGeometry(shell,{depth:.010,bevelEnabled:false,curveSegments:2}).translate(0,0,-.005)
 }
 
-/** 등 중앙으로 접혀 내려오는 후드. 모든 고리는 몸통 반경과 어깨 높이 안쪽에 있다. */
-function foldedHood() {
-  const points:number[]=[],indices:number[]=[],colors:number[]=[]
-  const segments=16, bands=3
-  for(let j=0;j<=bands;j++)for(let i=0;i<=segments;i++){
-    const angle=i/segments*Math.PI*2,t=j/bands,back=(1+Math.cos(angle))/2
-    const spread=Math.sin(Math.PI*t)
-    const x=Math.sin(angle)*(.066+.082*t+.014*spread)
-    const z=Math.cos(angle)*(.062+t*(.032+.036*back))+.030*back
-    points.push(x,-.012-.025*t-.137*t*back**2+.010*Math.sin(3*angle)*spread,z)
-    const fold=.55+.42*spread+.11*Math.cos(angle*5+t*8)*spread
-    colors.push(fold,fold,fold)
-    if(i<segments && j<bands){
-      const k=j*(segments+1)+i
-      indices.push(k,k+segments+1,k+1,k+1,k+segments+1,k+segments+2)
-    }
-  }
-  const g=new THREE.BufferGeometry()
-  g.setAttribute('position',new THREE.Float32BufferAttribute(points,3))
-  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3))
-  g.setIndex(indices);g.computeVertexNormals()
-  return g
-}
-
-function Instances({ label, batch, material, theme, hair }: { label: string; batch: Batch; hair: boolean; material: THREE.Material; theme: Theme }) {
+function Instances({ label, batch, material, theme, hair, depth }: { depth?: THREE.MeshDepthMaterial; label: string; batch: Batch; hair: boolean; material: THREE.Material; theme: Theme }) {
   const ref = useRef<THREE.InstancedMesh>(null!)
   const gl = useThree((s) => s.gl)
   useLayoutEffect(() => {
@@ -117,12 +126,11 @@ function Instances({ label, batch, material, theme, hair }: { label: string; bat
           obj.scale.set(.48, 1, p.posture === 'sit' ? .60 : .41)
           break
         case 'body':
-          // 체형 차이는 엔진 몸통 안에서만 만든다.
-          obj.scale.set(.84 + .16*hash(index+729), shoulder - p.floorY, .86 + .14*hash(index+412))
+          obj.scale.set(1, shoulder - p.floorY, 1)
           break
         case 'head':
           // 엔진 타원체는 월드 축에 고정된다. 단위 구 안에서 얼굴을 돌린 뒤 월드 축별 반지름을 적용한다.
-          matrix.makeRotationY(yaw + (hash(index+701)-.5)*.36)
+          matrix.makeRotationY(yaw)
           matrix.premultiply(headScale)
           matrix.setPosition(p.x, p.crown - BODY.head.ry, p.z)
           mesh.setMatrixAt(i, matrix)
@@ -131,21 +139,6 @@ function Instances({ label, batch, material, theme, hair }: { label: string; bat
             mesh.setColorAt(i,color.set(shade[Math.floor(hash(index+199)*shade.length)]))
           }
           return
-        case 'hood':
-          obj.position.y=shoulder
-          break
-        case 'collar':
-          obj.position.y = shoulder - .086
-          break
-        case 'shoulder': {
-          const a = p.phone!.shoulder
-          obj.position.set(p.x + .82*(a.x-p.x), shoulder - .049, p.z + .82*(a.z-p.z))
-          break
-        }
-        case 'neck':
-          obj.position.y = shoulder
-          obj.scale.set(BODY.neckRadius, BODY.crownToShoulder - BODY.head.ry, BODY.neckRadius)
-          break
         case 'arm': {
           const { shoulder: a, hand: b } = p.phone!
           delta.set(b.x - a.x, b.y - a.y, b.z - a.z)
@@ -165,7 +158,7 @@ function Instances({ label, batch, material, theme, hair }: { label: string; bat
       }
       obj.updateMatrix()
       mesh.setMatrixAt(i, obj.matrix)
-      if (batch.part === 'body' || batch.part === 'arm' || batch.part === 'shoulder' || batch.part === 'collar' || batch.part === 'hood') {
+      if (batch.part === 'body' || batch.part === 'arm') {
         const clothes = theme.person.clothes
         mesh.setColorAt(i, color.set(clothes[Math.floor(hash(index + 31) * clothes.length)]))
       }
@@ -175,32 +168,19 @@ function Instances({ label, batch, material, theme, hair }: { label: string; bat
     mesh.computeBoundingSphere()
     gl.shadowMap.needsUpdate = true
   }, [batch, gl, theme, hair])
-  return <instancedMesh renderOrder={batch.part === 'contact' ? 1 : 0} name={label} ref={ref} args={[batch.geometry, material, batch.members.length]} castShadow={batch.part === 'body' || batch.part === 'head'} receiveShadow />
+  return <instancedMesh customDepthMaterial={depth} renderOrder={batch.part === 'contact' ? 1 : 0} name={label} ref={ref} args={[batch.geometry, material, batch.members.length]} castShadow={batch.part === 'body' || batch.part === 'head'} receiveShadow />
 }
 
 export function Crowd({ people, facing, center, overview, theme, production }: {
   people: Person[]; facing: { x: number; z: number }; center: Vec3; overview: boolean; theme: Theme; production: Production
 }) {
-  const { nodes } = useGLTF('/models/audience.glb', false, false)
+  const { nodes } = useGLTF(audienceModelUrl, false, false)
   const atlas = (key: string) => ((nodes[key] as THREE.Mesh).material as THREE.MeshStandardMaterial).map
-  const clothMap=atlas('StandWatchNear'), faceMap=atlas('FaceNear')
+  const clothMap = atlas('StandWatchNear')
   const kit = useMemo(() => {
-    const neck = new THREE.LatheGeometry([[.93,0],[.96,.05],[.79,.35],[.78,.62],[.90,1]].map(([r,y])=>new THREE.Vector2(r,y)),8)
-    const neckColors:number[]=[]
-    for(let i=0;i<neck.attributes.position.count;i++){
-      const q=neck.attributes.position,y=q.getY(i),underJaw=Math.max(0,-q.getZ(i))
-      const shade=.74+.24*Math.sin(Math.PI*Math.min(1,y*1.05))-.17*underJaw*y
-      neckColors.push(shade,shade*.94,shade*.88)
-    }
-    neck.setAttribute('color',new THREE.Float32BufferAttribute(neckColors,3))
-    // 옷깃 안쪽은 목의 밑면과 겹친다. 뒤에서도 틈으로 다음 줄 관객이 보이지 않게 한다.
-    const collar = new THREE.LatheGeometry([[.152,0],[.149,.030],[.112,.061],[.073,.077],[.050,.084],[.042,.086],[0,.086]].map(([r,y])=>new THREE.Vector2(r,y)),10)
-    collar.scale(1,1,.83)
-    const shoulder = new THREE.SphereGeometry(1,8,4).scale(.056,.049,.061)
     return {
       Contact: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-      GripR: gripGeometry(1), GripL: gripGeometry(-1), Collar: collar, Hood: foldedHood(), Shoulder: shoulder, FarBody: farBody(), FarHead: new THREE.SphereGeometry(1, 5, 3), Neck: neck, Arm: sleeve(), MidArm: sleeve(true),
-      MidNeck: new THREE.CylinderGeometry(.78, .94, 1, 5, 1, true).translate(0, .5, 0),
+      GripR: gripGeometry(1), GripL: gripGeometry(-1), FarSit: farBody(true), FarStand: farBody(false), FarHead: farHead(), Arm: sleeve(), MidArm: sleeve(true),
       Handset: handset(), Phone: new THREE.BoxGeometry(.070, BODY.phone.height, .010), Screen: new THREE.PlaneGeometry(.061, .133),
     }
   }, [])
@@ -249,20 +229,16 @@ export function Crowd({ people, facing, center, overview, theme, production }: {
   const materials = useMemo(() => ({
     contact: new THREE.MeshBasicMaterial({ color: '#191c24', alphaMap: contactMap, transparent: true,
       opacity: theme.id === 'day' ? .46 : .36, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
-    tailored: garmentMaterial(clothMap), body: garmentMaterial(), arm: garmentMaterial(),
+    tailored: garmentMaterial(clothMap, true), torso: garmentMaterial(undefined, true), body: garmentMaterial(), arm: garmentMaterial(),
     grip: new THREE.MeshStandardMaterial({color: new THREE.Color(.63, .35, .23), roughness:.88}),
-    hood: new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.93}),
-    collar: new THREE.MeshStandardMaterial({roughness:.95}),
-    shoulder: new THREE.MeshStandardMaterial({roughness:.95}),
     hair: hairMaterial(),
-    face: new THREE.MeshStandardMaterial({map:faceMap,vertexColors:true,roughness:.81}),
     head: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88 }),
-    farHead: new THREE.MeshStandardMaterial({ color: '#483830', roughness: .94 }),
-    nearNeck: new THREE.MeshStandardMaterial({vertexColors:true,color:'#c99175',roughness:.84}),
-    neck: new THREE.MeshStandardMaterial({ color: '#ba8267', roughness: .89 }),
+    farHead: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92 }),
     phone: new THREE.MeshStandardMaterial({ color: '#252832', roughness: .47, metalness: .28 }),
     screen: new THREE.MeshBasicMaterial({ map: display, color: new THREE.Color(theme.phoneScreen.color).multiplyScalar(theme.phoneScreen.glow), toneMapped: false }),
-  }), [theme, display, faceMap, clothMap, contactMap])
+  }), [theme, display, clothMap, contactMap])
+  const depth = useMemo(avatarDepthMaterial, [])
+  useEffect(() => () => depth.dispose(), [depth])
   const batches = useMemo(() => {
     const groups = new Map<string, Batch>()
     const add = (key: string, part: Part, m: Member) => {
@@ -276,24 +252,19 @@ export function Crowd({ people, facing, center, overview, theme, production }: {
     const distance = (p: Person) => (p.x - center.x) ** 2 + (p.z - center.z) ** 2
     const near = new Set(overview ? [] : people.filter(p => distance(p) < 8 ** 2).sort((a, b) => distance(a) - distance(b)).slice(0, 1500))
     people.forEach((p, index) => {
-      const yaw = Math.atan2(p.x - facing.x, p.z - facing.z)
+      const yaw = Math.atan2(p.x - facing.x, p.z - facing.z) + (p.phone ? 0 : (hash(index+701)-.5)*.20)
       const m = { person: p, yaw, index }
       const lod = near.has(p) ? 'Near' : !overview && distance(p) < 24 ** 2 ? 'Mid' : 'Far'
       if (lod === 'Far') {
-        add('FarBody', 'body', m)
+        add(p.posture === 'sit' ? 'FarSit' : 'FarStand', 'body', m)
         add('FarHead', 'head', m)
       } else {
         const side = !p.phone ? 'Watch' : (p.phone.hand.x - p.x) * Math.cos(yaw) - (p.phone.hand.z - p.z) * Math.sin(yaw) > 0 ? 'R' : 'L'
         add((p.posture === 'sit' ? 'Sit' : 'Stand') + side + lod, 'body', m)
-        add('Face' + lod, 'head', m)
         add('Hair' + Math.floor(hash(index+883)*5) + lod, 'head', m)
-        add(lod === 'Near' ? 'Neck' : 'MidNeck', 'neck', m)
         if (lod === 'Near') {
           add('Contact', 'contact', m)
-          add('Collar','collar',m)
-          if (hash(index+995)<.37) add('Hood','hood',m)
           if (p.phone) {
-            add('Shoulder', 'shoulder', m)
             add('Grip' + side, 'grip', m)
           }
         }
@@ -307,6 +278,6 @@ export function Crowd({ people, facing, center, overview, theme, production }: {
     return [...groups]
   }, [people, facing.x, facing.z, center, overview, kit, nodes])
   return <group>{batches.map(([key, batch]) =>
-    <Instances key={key} label={key} batch={batch} theme={theme} hair={key.startsWith('Hair')} material={key === 'FaceNear' ? materials.face : key === 'Neck' ? materials.nearNeck : batch.part === 'body' && key.endsWith('Near') ? materials.tailored : key === 'FarHead' ? materials.farHead : key.startsWith('Hair') ? materials.hair : materials[batch.part]} />
+    <Instances key={key} depth={batch.part === 'body' && !key.startsWith('Far') ? depth : undefined} label={key} batch={batch} theme={theme} hair={key.startsWith('Hair')} material={batch.part === 'body' && !key.startsWith('Far') ? (key.endsWith('Near') ? materials.tailored : materials.torso) : key === 'FarHead' ? materials.farHead : key.startsWith('Hair') ? materials.hair : materials[batch.part]} />
   )}</group>
 }
