@@ -248,7 +248,7 @@ def export_body(name, faces, vertex, budget):
 
 # 다섯 가지 헤어 라인. 왕관점은 (0,0,1), 모든 점은 단위 구 안이다.
 for style in range(5):
-    for lod, steps, rings in [("Near", 32, 8), ("Mid", 12, 3)]:
+    for lod, steps, rings in [("Near", 56, 6), ("Mid", 12, 3)]:
         vertices, colors, triangles = [(0, 0, 1)], [hair], []
         for row in range(1, rings + 1):
             for j in range(steps):
@@ -261,6 +261,10 @@ for style in range(5):
                 edge += [.04, .25, .06, .14, .09][style]*side
                 edge += (.035 + .03*(style==3))*math.sin(5*angle + style)
                 edge -= [.32, .21, .32, .31, .30][style] * abs(side)**7
+                # 귀는 옆면의 뒤쪽에 있다. 귀 뒤로 넘긴 쪽을 파내고 앞쪽 관자놀이에는 모발을 남긴다.
+                temple = math.exp(-((front+.28)/.51)**2) * side*side
+                edge -= [.10, .27, .23, .41, .15][style] * temple * (1. if side > 0 else .83)
+                edge += .015 * math.sin(8*angle+style) + .009*math.sin(13*angle+.4)
                 t = row / rings
                 polar = edge * t
                 sweep = angle + [.11,.63,.20,.31,.37][style]*math.sin(polar + .4*side)
@@ -291,10 +295,10 @@ for style in range(5):
                 left = Vector(vertices[ring+j])
                 right = Vector(vertices[ring+(j+1)%steps])
                 angle = 2*math.pi*j/steps
-                tip = left.lerp(right, .42+.2*math.sin(3*angle+style))
-                tip.x *= .95
-                tip.y *= .95
-                tip.z -= (.026 if style in (0, 4) else .048) * (1+.44*math.sin(17*angle+style))
+                tip = left.lerp(right, .47+.29*math.sin(3*angle+style))
+                tip.x *= .96
+                tip.y *= .96
+                tip.z -= (.018 if style in (0, 4) else .043) * (1+.35*math.sin(7*angle+style))
                 if tip.length > .998:
                     tip.normalize()
                     tip *= .998

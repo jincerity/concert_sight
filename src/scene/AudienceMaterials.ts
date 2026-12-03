@@ -25,7 +25,7 @@ export function hairMaterial() {
         )
         .replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
-      roughnessFactor *= .85 + .12*clump;
+      roughnessFactor *= .97 + .075*clump;
     `)
         .replace(
           '#include <normal_fragment_maps>',
