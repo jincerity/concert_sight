@@ -1,18 +1,20 @@
 import { Html } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
-import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Bloom, EffectComposer, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import type { BlockDelta } from '../engine/layout'
+import { allSeats, type BlockDelta } from '../engine/layout'
 import type { Seat, SeatBlock, Vec3 } from '../engine/types'
 import type { ComposedShow } from '../model/types'
-import type { Person, SampledShow } from '../engine/visibility'
+import type { Person, SampleDraw, SampledShow } from '../engine/visibility'
 import { CameraRig, type Inset, type Pose, type Stage, type ViewMode } from './CameraRig'
 import { Chairs, type ChairTier } from './Chairs'
 import { Crowd } from './Crowd'
 import { SectionLabels } from './SectionLabels'
 import { Sky } from './Sky'
+import type { DisplayScale } from './displayScale'
+import { StageReference } from './StageReference'
 import { StageKit } from './StageKit'
 import type { Theme } from './theme'
 import { Venue } from './Venue'
@@ -21,6 +23,7 @@ export interface SceneProps {
   /** 조합한 공연(공연장·배치·무대) */
   show: ComposedShow
   /** 대표 샘플의 무대(오차를 뽑은 값) */
+  zones: SampleDraw['zones']
   sampled: SampledShow
   title: string
   people: Person[]
@@ -32,6 +35,8 @@ export interface SceneProps {
   stage: Stage
   pose: Pose
   orbit: { target: Vec3; radius: number; height: number }
+  showScaleFigure: boolean
+  displayScale: DisplayScale
   mode: ViewMode
   inset: Inset
   seats: Seat[]
@@ -59,15 +64,18 @@ function EnvLight({ theme }: { theme: Theme }) {
   const { gl, scene } = useThree()
   useEffect(() => {
     const pm = new THREE.PMREMGenerator(gl)
-    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture
+    const room = new RoomEnvironment()
+    const target = pm.fromScene(room, .04)
+    room.dispose()
+    const env = target.texture
     scene.environment = env
-    scene.environmentIntensity = theme.id === 'day' ? 0.45 : 0.06
     return () => {
       scene.environment = null
-      env.dispose()
+      target.dispose()
       pm.dispose()
     }
-  }, [gl, scene, theme])
+  }, [gl, scene])
+  useEffect(() => { scene.environmentIntensity = theme.id === 'day' ? .35 : .16 }, [scene, theme])
   return null
 }
 
@@ -90,7 +98,7 @@ function Sun({ theme, center }: { theme: Theme; center: Vec3 }) {
       intensity={theme.sun.intensity}
       color={theme.sun.color}
       castShadow={shadows}
-      shadow-mapSize={[4096, 4096]}
+      shadow-mapSize={[2048, 2048]}
       shadow-camera-left={-R}
       shadow-camera-right={R}
       shadow-camera-top={R}
@@ -108,10 +116,17 @@ const isMobile = () => typeof window !== 'undefined' && window.innerWidth < 768
 export function SeatViewScene(p: SceneProps) {
   const t = p.theme
   const mobile = isMobile()
+  const mainStage = p.sampled.structures.find(part => part.kind === 'stage')
+  const closedSeats = useMemo(() => allSeats(p.show.closedSections), [p.show.closedSections])
+  const closedTier = useMemo(() => {
+    const upper = new Set(p.show.closedSections.filter(b => b.floorY.v > 5).map(b => b.id))
+    return (id: string): ChairTier => upper.has(id) ? 'upper' : 'lower'
+  }, [p.show.closedSections])
   return (
     <Canvas
       dpr={[1, mobile ? 1.5 : 2]}
       shadows={{ type: THREE.PCFSoftShadowMap }}
+      onCreated={({ gl }) => { gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true }}
       gl={{ antialias: false, toneMappingExposure: t.exposure }}
       camera={{ fov: 42, near: 0.05, far: 1200, position: [0, 80, 200] }}
       style={{ touchAction: 'none' }}
@@ -121,9 +136,11 @@ export function SeatViewScene(p: SceneProps) {
       <EnvLight theme={t} />
       <hemisphereLight args={[t.hemi.sky, t.hemi.ground, t.hemi.intensity]} />
       <Sun theme={t} center={p.orbit.target} />
-      <Venue show={p.show} deltas={p.blockDeltas} theme={t} />
-      <StageKit show={p.sampled} theme={t} title={p.title} />
+      <Venue show={p.show} zones={p.zones} deltas={p.blockDeltas} theme={t} />
+      <StageKit show={p.sampled} theme={t} title={p.title} rotation={p.show.venueTransform.rotationYDeg} colors={p.show.production.screenColors} motif={p.show.production.screenArt} />
+      {mainStage && p.stage === 'eye' && p.showScaleFigure && <StageReference stage={mainStage}/>}
       <Chairs
+        focus={p.stage === 'eye' || p.stage === 'seat' ? p.focus : undefined}
         seats={p.seats}
         blocks={p.blocks}
         deltas={p.blockDeltas}
@@ -131,21 +148,21 @@ export function SeatViewScene(p: SceneProps) {
         theme={t}
         onPick={p.stage === 'eye' ? undefined : p.onPickSeat}
       />
-      <Crowd people={p.people} facing={p.facing} center={p.focus} theme={t} />
-      {p.stage !== 'eye' && <SectionLabels blocks={p.blocks} seats={p.seats} zones={p.show.config.standingZones} theme={t} highlight={p.selectedBlock} />}
+      {closedSeats.length > 0 && <Chairs seats={closedSeats} blocks={p.show.closedSections} tierOf={closedTier} theme={t} />}
+      <Crowd production={p.show.production} people={p.people} facing={p.facing} center={p.stage === 'eye' ? p.focus : p.pose.pos} overview={p.stage === 'overview'} theme={t} />
+      {p.stage !== 'eye' && <SectionLabels blocks={p.blocks} seats={p.seats} zones={p.zones} theme={t} highlight={p.selectedBlock} />}
       {p.marker && p.stage !== 'eye' && <SeatMarker at={p.marker} color={t.id === 'day' ? '#ff7a1a' : '#ffb347'} />}
       {p.marker && p.stage === 'seat' && p.card && (
         <Html position={[p.marker.x, p.marker.y + 1.5, p.marker.z]} zIndexRange={[20, 0]} style={{ transform: 'translate(-50%, -100%)' }}>
           <div className="seat-card-wrap">{p.card}</div>
         </Html>
       )}
-      <CameraRig stage={p.stage} pose={p.pose} orbit={p.orbit} mode={p.mode} inset={p.inset} />
-      {/* 화면 효과: 접촉 음영(AO)으로 사람·의자·계단이 바닥에 붙어 보이게, 가장자리 계단 현상 제거, 밤에는 빛 번짐 */}
+      <CameraRig stage={p.stage} pose={p.pose} orbit={p.orbit} mode={p.mode} displayScale={p.displayScale} inset={p.inset} />
+      {/* 계단 현상을 완화하고 밤에 광원 주변만 번지게 한다. 정적 그림자는 인스턴스 배치가 바뀔 때 갱신한다. */}
       <EffectComposer multisampling={0}>
-        <N8AO aoRadius={1.6} distanceFalloff={1} intensity={t.id === 'day' ? 2.4 : 1.4} quality={mobile ? 'performance' : 'medium'} halfRes={mobile} />
-        {t.bloom ? <Bloom mipmapBlur luminanceThreshold={0.95} luminanceSmoothing={0.2} intensity={0.9} /> : <></>}
+        {t.bloom ? <Bloom mipmapBlur luminanceThreshold={0.95} luminanceSmoothing={0.2} intensity={0.44} /> : <></>}
         <SMAA />
-        <Vignette offset={0.3} darkness={t.id === 'day' ? 0.3 : 0.55} />
+        <Vignette offset={0.3} darkness={t.id === 'day' ? 0.19 : 0.31} />
         <ToneMapping />
       </EffectComposer>
     </Canvas>

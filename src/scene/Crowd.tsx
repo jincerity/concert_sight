@@ -1,322 +1,283 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useGLTF } from '@react-three/drei'
+import { useThree } from '@react-three/fiber'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { BODY } from '../engine/body'
 import type { Vec3 } from '../engine/types'
 import type { Person } from '../engine/visibility'
+import { audienceModelUrl, avatarDepthMaterial, garmentMaterial, hairMaterial } from './AudienceMaterials'
+import type { Production } from '../model/types'
+import { screenArt } from './ScreenArt'
 import type { Theme } from './theme'
 
-const tmp = new THREE.Object3D()
-const col = new THREE.Color()
-const UP = new THREE.Vector3(0, 1, 0)
-const dir = new THREE.Vector3()
-
-/**
- * 관객 마네킹(설계 5절). 얼굴 없는 매끈한 형태.
- * - 머리: 엔진 타원체 그대로. 몸통·다리·내린 팔: 엔진 몸통 원기둥(반지름 0.2m) 안.
- * - 휴대폰 든 팔·휴대폰: 엔진 phonePose 위치·굵기 그대로.
- * 내 주변(detailRadius 안)은 자세히, 그 밖은 한 덩어리 간단 모형으로 그린다(시각이 판정 메쉬를 벗어나지 않음).
- */
-
-/** 몸통(엉덩이→어깨) 회전체 단면: (반지름 m, 높이 비율 0..1) */
-const TORSO_PROFILE: Array<[number, number]> = [
-  [0.0, 0.0],
-  [0.13, 0.0],
-  [0.15, 0.25],
-  [0.16, 0.6],
-  [0.175, 0.85],
-  [0.16, 0.95],
-  [0.1, 1.0],
-  [0.0, 1.0],
-]
-/** 먼 관객 한 덩어리(바닥/좌면→정수리) 단면 */
-const LITE_PROFILE: Array<[number, number]> = [
-  [0.0, 0.0],
-  [0.15, 0.0],
-  [0.16, 0.55],
-  [0.17, 0.74],
-  [0.11, 0.8],
-  [0.05, 0.82],
-  [0.075, 0.86],
-  [0.08, 0.93],
-  [0.06, 0.985],
-  [0.0, 1.0],
-]
-
-function lathe(profile: Array<[number, number]>, segments: number) {
-  return new THREE.LatheGeometry(
-    profile.map(([r, y]) => new THREE.Vector2(r, y)),
-    segments,
-  )
+type Member = { person: Person; yaw: number; index: number }
+type Part = 'contact' | 'body' | 'head' | 'arm' | 'phone' | 'grip' | 'screen'
+type Batch = { part: Part; geometry: THREE.BufferGeometry; members: Member[] }
+const up = new THREE.Vector3(0, 1, 0)
+function hash(i: number) {
+  i = Math.imul(i ^ (i >>> 16), 0x21f0aaad)
+  i = Math.imul(i ^ (i >>> 15), 0x735a2d97)
+  return ((i ^ (i >>> 15)) >>> 0) / 4294967296
 }
 
-/** 무광 재질 + 가장자리 윤곽광(프레넬). 밤에는 무대 쪽 빛에 실루엣이 보이게 한다 */
-function rimMaterial(rim: string, strength: number, extra: THREE.MeshStandardMaterialParameters = {}) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...extra })
-  const rimColor = new THREE.Color(rim)
-  m.onBeforeCompile = (shader) => {
-    shader.uniforms.uRim = { value: rimColor }
-    shader.uniforms.uRimStrength = { value: strength }
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uRim;\nuniform float uRimStrength;')
-      .replace(
-        '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\nfloat fres = pow(1.0 - saturate(dot(normalize(vNormal), normalize(vViewPosition))), 3.0);\ntotalEmissiveRadiance += uRim * fres * uRimStrength;',
-      )
+/** 원거리에서도 어깨선·허리·두 다리가 읽히게 한 메시로 합친다. 높이는 발바닥~어깨의 비율. */
+function farBody(seated: boolean) {
+  const hip = seated ? .45 : .55
+  const profile = [[.105, hip-.025], [.136, hip+.05], [.123, hip+.15], [.166, .91], [.12, .972], [.044, 1]]
+  const torso = new THREE.LatheGeometry(profile.map(([r,y]) => new THREE.Vector2(r,y)), 6)
+  torso.scale(1, 1, .70)
+  const parts = [torso]
+  for (const side of [-1,1]) {
+    const leg = new THREE.LatheGeometry([[.043,0],[.056,hip*.52],[.072,hip+.05]].map(([r,y]) => new THREE.Vector2(r,y)), 4)
+    const pos = leg.attributes.position
+    for (let i=0; i<pos.count; i++) {
+      const y = pos.getY(i)
+      const bend = seated ? .075 + .037*Math.sin(Math.PI*y/hip)-.14*y*y : .013
+      pos.setXYZ(i, pos.getX(i)+side*.065, y, pos.getZ(i)*.80-bend)
+    }
+    leg.computeVertexNormals()
+    parts.push(leg)
   }
-  m.customProgramCacheKey = () => `rim-${rim}-${strength}`
-  return m
+  parts.forEach((part,index) => {
+    const shade = index ? [.055,.075,.10,1] : [.88,.88,.88,0]
+    const colors = Array.from({length:part.attributes.position.count}, () => shade).flat()
+    part.setAttribute('color', new THREE.Float32BufferAttribute(colors,4))
+  })
+  const result = mergeGeometries(parts)!
+  parts.forEach(part => part.dispose())
+  return result
 }
 
-/** 사람이 무대를 바라보는 방향(Y축 회전): 로컬 -Z가 무대 쪽 */
-function yawToward(p: { x: number; z: number }, facing: { x: number; z: number }) {
-  return Math.atan2(-(facing.x - p.x), -(facing.z - p.z))
-}
-
-/** 로컬 (lx, lz)를 yaw만큼 돌린 월드 오프셋 */
-function rot(lx: number, lz: number, yaw: number): [number, number] {
-  const c = Math.cos(yaw)
-  const s = Math.sin(yaw)
-  return [lx * c + lz * s, -lx * s + lz * c]
-}
-
-/** 두 점을 잇는 팔·다리(높이 1, 반지름 1인 원기둥)를 배치. 엔진의 팔 판정(반지름 있는 선분) 안에 들어간다 */
-function placeLimb(a: Vec3, b: Vec3, radius: number) {
-  dir.set(b.x - a.x, b.y - a.y, b.z - a.z)
-  const len = dir.length()
-  tmp.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)
-  tmp.quaternion.setFromUnitVectors(UP, dir.normalize())
-  tmp.scale.set(radius, len, radius)
-  tmp.updateMatrix()
-}
-
-const hash = (i: number) => (Math.imul(i + 0x9e37, 2654435761) >>> 0) / 4294967296
-
-/** 사람마다 옷 색(팔레트에서 고르고 명도를 살짝 흔든다). 분위기에 따라 밝기만 낮춘다 */
-function shadeOf(i: number, theme: Theme) {
-  const pal = theme.person.clothes
-  const k = (1 - theme.person.spread + hash(i * 3 + 1) * theme.person.spread * 2) * theme.person.clothesDim
-  return col.set(pal[Math.floor(hash(i) * pal.length)]).multiplyScalar(k)
-}
-
-/** 먼 관객 한 덩어리 모형: 머리 부분(위 18%)은 어둡게(머리카락), 몸은 흰색 → 사람별 옷 색과 곱해진다 */
-function liteGeometry() {
-  const g = lathe(LITE_PROFILE, 7)
+function farHead() {
+  const g = new THREE.SphereGeometry(1, 6, 4)
   const pos = g.attributes.position
-  const colors = new Float32Array(pos.count * 3)
-  for (let i = 0; i < pos.count; i++) {
-    const head = pos.getY(i) > 0.82
-    const v = head ? 0.22 : 1
-    colors[i * 3] = v
-    colors[i * 3 + 1] = v * 0.95
-    colors[i * 3 + 2] = v * 0.92
+  const colors = []
+  for (let i=0; i<pos.count; i++) {
+    const hairline = -.1 - .71*pos.getZ(i)
+    colors.push(...(pos.getY(i) > hairline ? [.069,.043,.031] : [.43,.24,.16]))
   }
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors,3))
   return g
 }
 
-interface Built {
-  heads: Person[]
-  people: Person[]
-  lite: Person[]
+function sleeve(simplified = false) {
+  const profile = simplified ? [[.50, -.065], [.94, .07], [.82, .42], [.58, .64], [.40, 1]] : [[.48, -.065], [.7, -.03], [.89, .014], [.95, .11], [.81, .29], [.84, .365], [.83, .39], [.64, .396], [.61, .49], [.68, .58], [.49, .79], [.34, .91], [.38, .97], [.25, 1]]
+  const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), simplified ? 5 : 9)
+  const colors = []
+  const pos = g.attributes.position
+  for (let i=0; i<pos.count; i++) {
+    const y=pos.getY(i)
+    pos.setXYZ(i,pos.getX(i)*.78+.20*Math.sin(Math.PI*y),y,pos.getZ(i)*.88+.10*Math.sin(2*Math.PI*y))
+    colors.push(...(y < .392 ? [.9,.9,.9,0] : [.54,.29,.19,1]))
+  }
+  g.computeVertexNormals()
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4))
+  return g
 }
 
-export function Crowd({
-  people,
-  facing,
-  center,
-  theme,
-  detailRadius = 30,
-  maxDetailed = 1500,
-}: {
-  people: Person[]
-  facing: { x: number; z: number }
-  center: Vec3
-  theme: Theme
-  detailRadius?: number
-  maxDetailed?: number
-}) {
-  // 자세히 그리는 사람은 내 주변 반경 안에서 가까운 순으로 최대 maxDetailed명(빽빽한 스탠딩에서도 화면이 버티도록)
-  const split: Built = useMemo(() => {
-    const d = people.map((p, i) => ({ i, d: Math.hypot(p.x - center.x, p.z - center.z) }))
-    d.sort((a, b) => a.d - b.d)
-    const isNear = new Uint8Array(people.length)
-    for (let k = 0; k < d.length && k < maxDetailed && d[k].d <= detailRadius; k++) isNear[d[k].i] = 1
-    const near: Person[] = []
-    const lite: Person[] = []
-    people.forEach((p, i) => (isNear[i] ? near : lite).push(p))
-    return { heads: near, people: near, lite }
-  }, [people, center, detailRadius, maxDetailed])
-
-  const geo = useMemo(
-    () => ({
-      head: new THREE.SphereGeometry(1, 18, 12),
-      neck: new THREE.CylinderGeometry(0.045, 0.05, 1, 10),
-      torso: lathe(TORSO_PROFILE, 16),
-      limb: new THREE.CylinderGeometry(1, 0.85, 1, 8),
-      phone: new THREE.BoxGeometry(BODY.phone.height * 0.48, BODY.phone.height, 0.01),
-      screen: new THREE.PlaneGeometry(BODY.phone.height * 0.42, BODY.phone.height * 0.9),
-      lite: liteGeometry(),
-    }),
-    [],
-  )
-  const mats = useMemo(
-    () => ({
-      body: rimMaterial(theme.person.rim, theme.person.rimStrength),
-      liteBody: rimMaterial(theme.person.rim, theme.person.rimStrength, { vertexColors: true }),
-      phone: new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.4, metalness: 0.3 }),
-      screen: new THREE.MeshBasicMaterial({
-        color: new THREE.Color(theme.phoneScreen.color).multiplyScalar(theme.phoneScreen.glow),
-        toneMapped: false,
-        side: THREE.DoubleSide,
-      }),
-    }),
-    [theme],
-  )
-
-  const refs = {
-    head: useRef<THREE.InstancedMesh>(null),
-    neck: useRef<THREE.InstancedMesh>(null),
-    torso: useRef<THREE.InstancedMesh>(null),
-    limb: useRef<THREE.InstancedMesh>(null),
-    phone: useRef<THREE.InstancedMesh>(null),
-    screen: useRef<THREE.InstancedMesh>(null),
-    lite: useRef<THREE.InstancedMesh>(null),
-    liteScreen: useRef<THREE.InstancedMesh>(null),
+/** 휴대폰 가림 원기둥 안쪽에 손바닥·네 손끝·엄지를 배치한다. 양손은 별도 메시로 만들어 면 방향을 보존한다. */
+function gripGeometry(side: number) {
+  const parts: THREE.BufferGeometry[] = []
+  const finger = (x: number, y: number, z: number, width: number, height: number, depth: number, tilt = 0) => {
+    const part = new THREE.SphereGeometry(1, 5, 3)
+    part.scale(width, height, depth).rotateZ(tilt * side).translate(x * side, y, z)
+    parts.push(part)
   }
+  finger(.007, -.029, -.016, .023, .037, .014, .13)
+  finger(.019, -.015, -.011, .014, .038, .013, -.12)
+  for (let i = 0; i < 4; i++) {
+    finger(.031 - i * .0008, .013 - i * .013, -.003, .0055, .0050, .015, -.16)
+    finger(.027 - i * .0008, .013 - i * .013, .010, .0082, .0046, .006, -.20)
+  }
+  finger(-.022, -.024, .006, .007, .024, .006, -.47)
+  const geometry = mergeGeometries(parts)!
+  parts.forEach(part => part.dispose())
+  return geometry
+}
 
-  const near = split.people
-  const nearPhones = useMemo(() => near.filter((p) => p.phone), [near])
-  const litePhones = useMemo(() => split.lite.filter((p) => p.phone), [split.lite])
-  // 다리 2 + 팔(직접 보기 2 / 휴대폰 1 내린 팔 + 1 든 팔)
-  const limbCount = useMemo(() => near.reduce((n, p) => n + (p.posture === 'stand' ? 2 : 0) + 2, 0), [near])
+function handset() {
+  const w=.035, h=BODY.phone.height/2, r=.006
+  const shell=new THREE.Shape()
+  shell.moveTo(-w+r,-h);shell.lineTo(w-r,-h);shell.quadraticCurveTo(w,-h,w,-h+r)
+  shell.lineTo(w,h-r);shell.quadraticCurveTo(w,h,w-r,h);shell.lineTo(-w+r,h)
+  shell.quadraticCurveTo(-w,h,-w,h-r);shell.lineTo(-w,-h+r);shell.quadraticCurveTo(-w,-h,-w+r,-h)
+  return new THREE.ExtrudeGeometry(shell,{depth:.010,bevelEnabled:false,curveSegments:2}).translate(0,0,-.005)
+}
 
+function Instances({ label, batch, material, theme, hair, depth }: { depth?: THREE.MeshDepthMaterial; label: string; batch: Batch; hair: boolean; material: THREE.Material; theme: Theme }) {
+  const ref = useRef<THREE.InstancedMesh>(null!)
+  const gl = useThree((s) => s.gl)
   useLayoutEffect(() => {
-    const head = refs.head.current!
-    const neck = refs.neck.current!
-    const torso = refs.torso.current!
-    const limb = refs.limb.current!
-    const phone = refs.phone.current!
-    const screen = refs.screen.current!
-    let li = 0
-    let pi = 0
-    near.forEach((p, i) => {
-      const c = shadeOf(i, theme).clone()
-      const yaw = yawToward(p, facing)
-      const shoulderY = p.crown - BODY.crownToShoulder
-      const headC = p.crown - BODY.head.ry
-      // 머리(엔진 타원체)
-      tmp.position.set(p.x, headC, p.z)
-      tmp.quaternion.identity()
-      tmp.rotation.set(0, yaw, 0)
-      tmp.scale.set(BODY.head.rx, BODY.head.ry, BODY.head.rz)
-      tmp.updateMatrix()
-      head.setMatrixAt(i, tmp.matrix)
-      head.setColorAt(i, col.set(theme.person.hair[((i * 2654435761) >>> 0) % theme.person.hair.length]))
-      // 목
-      const neckTop = headC - BODY.head.ry * 0.7
-      const neckBot = shoulderY - 0.02
-      tmp.position.set(p.x, (neckTop + neckBot) / 2, p.z)
-      tmp.scale.set(1, Math.max(0.02, neckTop - neckBot), 1)
-      tmp.updateMatrix()
-      neck.setMatrixAt(i, tmp.matrix)
-      neck.setColorAt(i, c)
-      // 몸통: 기립은 엉덩이(키의 약 47%)부터, 착석은 좌면 위부터
-      const height = p.crown - p.floorY
-      const hipY = p.posture === 'stand' ? p.floorY + height * 0.47 : p.floorY + Math.max(0.3, height - 0.86)
-      tmp.position.set(p.x, hipY, p.z)
-      tmp.scale.set(1, Math.max(0.2, shoulderY - hipY), 0.72)
-      tmp.updateMatrix()
-      torso.setMatrixAt(i, tmp.matrix)
-      torso.setColorAt(i, c)
-      // 다리(기립만)
-      if (p.posture === 'stand') {
-        for (const side of [-1, 1]) {
-          const [ox, oz] = rot(side * 0.085, 0, yaw)
-          placeLimb({ x: p.x + ox, y: p.floorY, z: p.z + oz }, { x: p.x + ox, y: hipY + 0.04, z: p.z + oz }, 0.07)
-          limb.setMatrixAt(li, tmp.matrix)
-          limb.setColorAt(li++, c)
+    const mesh = ref.current
+    const obj = new THREE.Object3D()
+    const delta = new THREE.Vector3()
+    const matrix = new THREE.Matrix4()
+    const headScale = new THREE.Matrix4().makeScale(BODY.head.rx, BODY.head.ry, BODY.head.rz)
+    const color = new THREE.Color()
+    batch.members.forEach(({ person: p, yaw, index }, i) => {
+      const shoulder = p.crown - BODY.crownToShoulder
+      obj.position.set(p.x, p.floorY, p.z)
+      obj.rotation.set(0, yaw, 0)
+      obj.scale.set(1, 1, 1)
+      switch (batch.part) {
+        case 'contact':
+          obj.position.y = Math.max(0, p.floorY) + .006
+          obj.scale.set(.48, 1, p.posture === 'sit' ? .60 : .41)
+          break
+        case 'body':
+          obj.scale.set(1, shoulder - p.floorY, 1)
+          break
+        case 'head':
+          // 엔진 타원체는 월드 축에 고정된다. 단위 구 안에서 얼굴을 돌린 뒤 월드 축별 반지름을 적용한다.
+          matrix.makeRotationY(yaw)
+          matrix.premultiply(headScale)
+          matrix.setPosition(p.x, p.crown - BODY.head.ry, p.z)
+          mesh.setMatrixAt(i, matrix)
+          if (hair) {
+            const shade = ['#9d8874','#cab5a5','#887367','#b4a798','#e5caa9','#847a77']
+            mesh.setColorAt(i,color.set(shade[Math.floor(hash(index+199)*shade.length)]))
+          }
+          return
+        case 'arm': {
+          const { shoulder: a, hand: b } = p.phone!
+          delta.set(b.x - a.x, b.y - a.y, b.z - a.z)
+          obj.position.set(a.x, a.y, a.z)
+          obj.scale.set(BODY.phone.armRadius, delta.length(), BODY.phone.armRadius)
+          obj.quaternion.setFromUnitVectors(up, delta.normalize())
+          break
+        }
+        case 'grip':
+        case 'screen':
+        case 'phone': {
+          const h = p.phone!.hand
+          obj.position.set(h.x, h.y, h.z)
+          if (batch.part === 'screen') obj.translateZ(.006)
+          break
         }
       }
-      // 팔: 내린 팔은 몸통 옆(몸통 원기둥 안), 든 팔은 엔진 위치
-      const phoneSide = p.phone ? Math.sign((p.phone.hand.x - p.x) * Math.cos(yaw) - (p.phone.hand.z - p.z) * Math.sin(yaw)) || 1 : 0
-      for (const side of [-1, 1]) {
-        if (p.phone && side === phoneSide) {
-          placeLimb(p.phone.shoulder, p.phone.hand, BODY.phone.armRadius * 0.9)
-        } else {
-          const [ox, oz] = rot(side * 0.155, 0, yaw)
-          placeLimb({ x: p.x + ox, y: shoulderY - 0.03, z: p.z + oz }, { x: p.x + ox, y: shoulderY - 0.58, z: p.z + oz }, 0.04)
+      obj.updateMatrix()
+      mesh.setMatrixAt(i, obj.matrix)
+      if (batch.part === 'body' || batch.part === 'arm') {
+        const clothes = theme.person.clothes
+        mesh.setColorAt(i, color.set(clothes[Math.floor(hash(index + 31) * clothes.length)]))
+      }
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    mesh.computeBoundingSphere()
+    gl.shadowMap.needsUpdate = true
+  }, [batch, gl, theme, hair])
+  return <instancedMesh customDepthMaterial={depth} renderOrder={batch.part === 'contact' ? 1 : 0} name={label} ref={ref} args={[batch.geometry, material, batch.members.length]} castShadow={batch.part === 'body' || batch.part === 'head'} receiveShadow />
+}
+
+export function Crowd({ people, facing, center, overview, theme, production }: {
+  people: Person[]; facing: { x: number; z: number }; center: Vec3; overview: boolean; theme: Theme; production: Production
+}) {
+  const { nodes } = useGLTF(audienceModelUrl, false, false)
+  const atlas = (key: string) => ((nodes[key] as THREE.Mesh).material as THREE.MeshStandardMaterial).map
+  const clothMap = atlas('StandWatchNear')
+  const kit = useMemo(() => {
+    return {
+      Contact: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      GripR: gripGeometry(1), GripL: gripGeometry(-1), FarSit: farBody(true), FarStand: farBody(false), FarHead: farHead(), Arm: sleeve(), MidArm: sleeve(true),
+      Handset: handset(), Phone: new THREE.BoxGeometry(.070, BODY.phone.height, .010), Screen: new THREE.PlaneGeometry(.061, .133),
+    }
+  }, [])
+  const display=useMemo(()=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=96; canvas.height=192
+    const g=canvas.getContext('2d')!
+    const palette=production.screenColors ?? ['#39485c','#ba9b82']
+    const picture=screenArt(production.screenArt,palette,'','main',1.7)
+    const gradient=g.createLinearGradient(0,0,90,160)
+    gradient.addColorStop(0,theme.id==='night'?'#192331':'#718797')
+    gradient.addColorStop(1,'#39414b')
+    g.fillStyle='#151a20';g.fillRect(0,0,96,192)
+    g.fillStyle=gradient;g.fillRect(1,20,94,146)
+    g.drawImage(picture.image,10,65,78,48)
+    picture.dispose()
+    g.fillStyle='#20232b'
+    for(let i=0;i<9;i++){
+      const x=i*12-2,y=126-(i%3)*7
+      g.beginPath();g.ellipse(x,y,7,10,0,0,Math.PI*2);g.fill()
+      g.fillRect(x-7,y+6,15,166-y-6)
+    }
+    g.fillStyle='#dd5a52';g.beginPath();g.arc(11,9,3,0,Math.PI*2);g.fill()
+    g.fillStyle='#e9e6df';g.font='9px system-ui';g.fillText('00:18',19,13)
+    g.strokeStyle='#eceae5';g.lineWidth=2;g.beginPath();g.arc(48,179,9,0,Math.PI*2);g.stroke()
+    g.fillStyle='#dd5a52';g.fillRect(44,175,8,8)
+    const texture=new THREE.CanvasTexture(canvas)
+    texture.colorSpace=THREE.SRGBColorSpace
+    return texture
+  },[production,theme.id])
+  useEffect(()=>()=>display.dispose(),[display])
+  // 발밑과 의자 아래에서 가장 짙고 바깥으로 사라지는 접촉 그림자. 가까운 관객만 한 번에 그린다.
+  const contactMap = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 64
+    const context = canvas.getContext('2d')!
+    const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 31)
+    gradient.addColorStop(0, '#ffffff')
+    gradient.addColorStop(.4, '#bababa')
+    gradient.addColorStop(1, '#000000')
+    context.fillStyle = gradient
+    context.fillRect(0, 0, 64, 64)
+    return new THREE.CanvasTexture(canvas)
+  }, [])
+  useEffect(() => () => contactMap.dispose(), [contactMap])
+  const materials = useMemo(() => ({
+    contact: new THREE.MeshBasicMaterial({ color: '#191c24', alphaMap: contactMap, transparent: true,
+      opacity: theme.id === 'day' ? .46 : .36, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
+    tailored: garmentMaterial(clothMap, true), torso: garmentMaterial(undefined, true), body: garmentMaterial(), arm: garmentMaterial(),
+    grip: new THREE.MeshStandardMaterial({color: new THREE.Color(.63, .35, .23), roughness:.88}),
+    hair: hairMaterial(),
+    head: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88 }),
+    farHead: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92 }),
+    phone: new THREE.MeshStandardMaterial({ color: '#252832', roughness: .47, metalness: .28 }),
+    screen: new THREE.MeshBasicMaterial({ map: display, color: new THREE.Color(theme.phoneScreen.color).multiplyScalar(theme.phoneScreen.glow), toneMapped: false }),
+  }), [theme, display, clothMap, contactMap])
+  const depth = useMemo(avatarDepthMaterial, [])
+  useEffect(() => () => depth.dispose(), [depth])
+  const batches = useMemo(() => {
+    const groups = new Map<string, Batch>()
+    const add = (key: string, part: Part, m: Member) => {
+      let group = groups.get(key)
+      if (!group) {
+        const geometry = kit[key as keyof typeof kit] ?? (nodes[key] as THREE.Mesh).geometry
+        groups.set(key, group = { part, geometry, members: [] })
+      }
+      group.members.push(m)
+    }
+    const distance = (p: Person) => (p.x - center.x) ** 2 + (p.z - center.z) ** 2
+    const near = new Set(overview ? [] : people.filter(p => distance(p) < 8 ** 2).sort((a, b) => distance(a) - distance(b)).slice(0, 1500))
+    people.forEach((p, index) => {
+      const yaw = Math.atan2(p.x - facing.x, p.z - facing.z) + (p.phone ? 0 : (hash(index+701)-.5)*.20)
+      const m = { person: p, yaw, index }
+      const lod = near.has(p) ? 'Near' : !overview && distance(p) < 24 ** 2 ? 'Mid' : 'Far'
+      if (lod === 'Far') {
+        add(p.posture === 'sit' ? 'FarSit' : 'FarStand', 'body', m)
+        add('FarHead', 'head', m)
+      } else {
+        const side = !p.phone ? 'Watch' : (p.phone.hand.x - p.x) * Math.cos(yaw) - (p.phone.hand.z - p.z) * Math.sin(yaw) > 0 ? 'R' : 'L'
+        add((p.posture === 'sit' ? 'Sit' : 'Stand') + side + lod, 'body', m)
+        add('Hair' + Math.floor(hash(index+883)*5) + lod, 'head', m)
+        if (lod === 'Near') {
+          add('Contact', 'contact', m)
+          if (p.phone) {
+            add('Grip' + side, 'grip', m)
+          }
         }
-        limb.setMatrixAt(li, tmp.matrix)
-        limb.setColorAt(li++, c)
       }
-      // 휴대폰: 손 위치, 화면은 든 사람(=뒤쪽 관객) 쪽
       if (p.phone) {
-        const h = p.phone.hand
-        tmp.position.set(h.x, h.y, h.z)
-        tmp.rotation.set(-0.15, yaw, 0)
-        tmp.scale.set(1, 1, 1)
-        tmp.updateMatrix()
-        phone.setMatrixAt(pi, tmp.matrix)
-        const [sx, sz] = rot(0, 0.006, yaw)
-        tmp.position.set(h.x + sx, h.y, h.z + sz)
-        tmp.updateMatrix()
-        screen.setMatrixAt(pi++, tmp.matrix)
+        if (lod !== 'Far') add(lod === 'Near' ? 'Arm' : 'MidArm', 'arm', m)
+        add(lod === 'Near' ? 'Handset':'Phone', 'phone', m)
+        add('Screen', 'screen', m)
       }
     })
-    head.count = near.length
-    neck.count = near.length
-    torso.count = near.length
-    limb.count = li
-    phone.count = pi
-    screen.count = pi
-    for (const m of [head, neck, torso, limb, phone, screen]) {
-      m.instanceMatrix.needsUpdate = true
-      if (m.instanceColor) m.instanceColor.needsUpdate = true
-      m.computeBoundingSphere()
-    }
-  }, [near, facing, theme, limbCount])
-
-  useLayoutEffect(() => {
-    const lite = refs.lite.current!
-    const ls = refs.liteScreen.current!
-    let pi = 0
-    split.lite.forEach((p, i) => {
-      const yaw = yawToward(p, facing)
-      const base = p.posture === 'stand' ? p.floorY : p.floorY + Math.max(0.3, p.crown - p.floorY - 0.86)
-      tmp.position.set(p.x, base, p.z)
-      tmp.rotation.set(0, yaw, 0)
-      tmp.scale.set(1, p.crown - base, 0.8)
-      tmp.updateMatrix()
-      lite.setMatrixAt(i, tmp.matrix)
-      lite.setColorAt(i, shadeOf(i + 7, theme))
-      if (p.phone) {
-        const h = p.phone.hand
-        tmp.position.set(h.x, h.y, h.z)
-        tmp.scale.set(1, 1, 1)
-        tmp.updateMatrix()
-        ls.setMatrixAt(pi++, tmp.matrix)
-      }
-    })
-    lite.count = split.lite.length
-    ls.count = pi
-    for (const m of [lite, ls]) {
-      m.instanceMatrix.needsUpdate = true
-      if (m.instanceColor) m.instanceColor.needsUpdate = true
-      m.computeBoundingSphere()
-    }
-  }, [split.lite, facing, theme])
-
-  const n = (k: number) => Math.max(1, k)
-  return (
-    <group>
-      <instancedMesh ref={refs.head} args={[geo.head, mats.body, n(near.length)]} castShadow receiveShadow />
-      <instancedMesh ref={refs.neck} args={[geo.neck, mats.body, n(near.length)]} castShadow />
-      <instancedMesh ref={refs.torso} args={[geo.torso, mats.body, n(near.length)]} castShadow receiveShadow />
-      <instancedMesh ref={refs.limb} args={[geo.limb, mats.body, n(limbCount)]} castShadow />
-      <instancedMesh ref={refs.phone} args={[geo.phone, mats.phone, n(nearPhones.length)]} />
-      <instancedMesh ref={refs.screen} args={[geo.screen, mats.screen, n(nearPhones.length)]} />
-      <instancedMesh ref={refs.lite} args={[geo.lite, mats.liteBody, n(split.lite.length)]} receiveShadow />
-      <instancedMesh ref={refs.liteScreen} args={[geo.screen, mats.screen, n(litePhones.length)]} />
-    </group>
-  )
+    return [...groups]
+  }, [people, facing.x, facing.z, center, overview, kit, nodes])
+  return <group>{batches.map(([key, batch]) =>
+    <Instances key={key} depth={batch.part === 'body' && !key.startsWith('Far') ? depth : undefined} label={key} batch={batch} theme={theme} hair={key.startsWith('Hair')} material={batch.part === 'body' && !key.startsWith('Far') ? (key.endsWith('Near') ? materials.tailored : materials.torso) : key === 'FarHead' ? materials.farHead : key.startsWith('Hair') ? materials.hair : materials[batch.part]} />
+  )}</group>
 }

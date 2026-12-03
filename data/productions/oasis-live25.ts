@@ -5,8 +5,11 @@ import { box, est } from '../helpers'
 export const oasisLive25: Production = {
   id: 'oasis-live25',
   title: "Oasis Live '25 투어 무대",
+  screenArt: 'hills',
+  screenColors: ['#1e4651', '#a88c53'],
   structures: [
     box('main', 'stage', est(0, 0, 'derived'), est(-8, 2, 'derived'), est(32, 4), est(16, 3), est(2.0, 0.5)),
+    { ...box('lighting-bridge', 'set', est(0, 0, 'derived'), est(-8, 2, 'derived'), est(32, 4), est(1.1, .1), est(.85, .1)), y: est(15.4, 1), look: 'rig' },
     // 음향 부스는 가운데·뒤 스탠딩 사이 통로에 있다고 본다 [추정]
     box('console', 'console', est(0, 1), est(64, 3), est(10, 2), est(4, 1), est(2.8, 0.6)),
   ],

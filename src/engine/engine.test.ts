@@ -332,3 +332,54 @@ describe('휴대폰 든 관객', () => {
     expect(b.every((p) => p.phone !== null)).toBe(true)
   })
 })
+
+it('어깨와 머리 사이에서 목을 통과하는 시선만 가린다', () => {
+  const crown = 1.70
+  const y = crown - .25
+  const sh = sampleShow(showWith([], [{ id: 'probe', x: E(0), y: E(y), z: E(0), w: E(.002), h: E(.002), yawDeg: E(0) }]), null)
+  const person: Person = { x: 0, z: 1, floorY: 0, crown, posture: 'stand', phone: null }
+  const eye = { x: 0, y, z: 2 }
+  expect(evaluate(sh, eye, [person]).screens.probe).toBe(0)
+  expect(evaluate(sh, eye, [{ ...person, x: BODY.neckRadius + .005 }]).screens.probe).toBe(1)
+})
+
+it('시야 밖 스탠딩 구역 다음에 생성한 관객도 전체 3D 재현과 같은 결과를 낸다', () => {
+  const makeZone = (id: string, x: number) => ({ id, label: id, x: E(x), z: E(3), w: E(6), d: E(5), floorY: E(0), density: E(2.7) })
+  const show = flatShow(0)
+  const crowd: CrowdInput = { seats: [], blocks: [], standingZones: [makeZone('far', 300), makeZone('near', 0)] }
+  const viewer = { floor: { x: 0, y: 0, z: 6 }, seatHeight: 0, height: 1.6, posture: 'stand' as const }
+  const result = computeView(show, crowd, viewer, { samples: 12 })
+  for (const rep of Object.values(result.representative)) {
+    const full = crowdForSample(show, crowd, viewer, result.seed, rep.k)
+    expect(full.people.some(p => p.x > 290)).toBe(true)
+    expect(evaluate(full.show, full.eye, full.people)).toEqual(rep.metrics)
+  }
+})
+
+it('같은 지붕에 속한 막 패널은 샘플에서 이음매 높이를 공유한다', () => {
+  const panels: Box[] = [-5, 5].map((z) => ({
+    ...box('roof' + z, 'set', -80, z, 20, 10, 6), y: E(24, 1), h: E(6, .5),
+    look: 'membrane', canopy: { side: 'west', skew: .1 },
+  }))
+  const [first, next] = sampleShow(showWith(panels, []), createRng(22)).structures
+  expect(first.yv).not.toBe(24)
+  expect(next.yv).toBe(first.yv)
+  expect(next.hv).toBe(first.hv)
+})
+
+it('스탠딩 가장자리를 선택하면 표본의 존 경계, 1인칭 눈 위치와 대표 가시율이 일치한다', () => {
+  const zone = { id: 'A', label: '스탠딩 A', x: E(2, 1), z: E(10, 1), w: E(8, 2), d: E(10, 3), floorY: E(0), density: E(1.3) }
+  const show = flatShow(0)
+  const crowd = { seats: [], blocks: [], standingZones: [zone] }
+  for (const [depth, side] of [[0, -1], [1, 1], [.75, .35]]) {
+    const viewer = { floor: standingPoint(zone, depth, side), zoneId: zone.id, seatHeight: 0, height: 1.6, posture: 'stand' as const }
+    const result = computeView(show, crowd, viewer, { samples: 6, seed: 19 })
+    for (const rep of Object.values(result.representative)) {
+      const draw = crowdForSample(show, crowd, viewer, result.seed, rep.k)
+      const mark = standingPoint(draw.zones[0].geom, depth, side)
+      expect(draw.eye.x).toBeCloseTo(mark.x, 10)
+      expect(draw.eye.z).toBeCloseTo(mark.z, 10)
+      expect(evaluate(draw.show, draw.eye, draw.people)).toEqual(rep.metrics)
+    }
+  }
+})

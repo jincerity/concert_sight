@@ -3,6 +3,8 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import type { Vec3 } from '../engine/types'
 
+import { physicalFov, type DisplayScale } from './displayScale'
+
 export type ViewMode = 'wide' | 'real' | 'scope'
 export type Stage = 'overview' | 'block' | 'seat' | 'eye'
 
@@ -36,6 +38,7 @@ export function CameraRig({
   pose,
   orbit,
   mode,
+  displayScale,
   inset,
 }: {
   stage: Stage
@@ -44,6 +47,7 @@ export function CameraRig({
   /** overview 궤도: 바라보는 점, 수평 반지름, 높이 */
   orbit: { target: Vec3; radius: number; height: number }
   mode: ViewMode
+  displayScale: DisplayScale
   inset: Inset
 }) {
   const { camera, gl, size } = useThree()
@@ -153,11 +157,7 @@ export function CameraRig({
     const visH = Math.max(1, h - inset.bottom)
     let fovV: number
     if (stage === 'eye' && t.current >= 1) {
-      // 넓게: 가로 90°. 실제 크기: 화면이 눈에 차지하는 각도(96dpi, 휴대폰 35cm·PC 60cm 가정 [추정]). 망원경: 가로 30°
-      const widthM = visW * 0.000265
-      const dist = w < 768 ? 0.35 : 0.6
-      const realH = (2 * Math.atan(widthM / 2 / dist)) / DEG
-      const hf = mode === 'wide' ? 90 : mode === 'real' ? realH : 30
+      const hf = mode === 'wide' ? 90 : physicalFov(visW, displayScale, mode === 'scope' ? 3 : 1)
       fovV = vfov(hf, visW / visH)
     } else {
       fovV = stage === 'eye' ? 60 : 42
@@ -172,6 +172,9 @@ export function CameraRig({
     }
     if (inset.left > 0 || inset.bottom > 0) cam.setViewOffset(fullW, fullH, 0, inset.bottom, w, h)
     else cam.clearViewOffset()
+    // 멀리서 8개 트랙 레인과 바닥 덮개가 깊이 버퍼에서 겹치지 않게 한다.
+    // 상층석에서도 바로 앞의 머리와 휴대폰을 근거리 절단면으로 지우지 않는다.
+    cam.near = stage === 'eye' ? 0.045 : THREE.MathUtils.clamp(cur.current.pos.y * 0.022, 0.045, 2.4)
     cam.updateProjectionMatrix()
 
     cam.position.copy(cur.current.pos)

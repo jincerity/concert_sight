@@ -1,29 +1,48 @@
 import type { Venue } from '../../src/model/types'
-import { standBlock } from '../helpers'
+import type { ArcBlock, Box } from '../../src/engine/types'
+import { box, est, standBlock } from '../helpers'
 
-// 고양종합운동장 주경기장(2003년 완공, 41,311석 [확인: 위키백과]). 지붕은 본부석 스탠드 일부에만 있는 막 구조 [확인: 2008년 공개 사진].
-// 공연장 좌표: 그라운드 중심 바닥 원점, +Z = 공연장 북쪽 [추정]. 치수는 공개 도면을 찾지 못해 모두 추정값입니다(등급 C).
-// 외형 단계 1(대표 공연장): 막 지붕·전광판·트랙 같은 특징 모델은 Blender 작업 후 붙인다(설계 multi-venue 3절).
-const center = { x: 0, z: 0 }
+// 고양시 공개 수용 규모 41,311석·육상 8레인. 단·구역·축 길이는 사진과 위성지도 윤곽에 맞춘 추정치다.
+const sectors: Array<[string, string, number, number]> = [
+  ['W', '서측', -135, -45], ['N', '북측', -42, 42],
+  ['E', '동측', 45, 135], ['S', '남측', 138, 222],
+]
+const sections: ArcBlock[] = [false, true].flatMap(upper => sectors.map(([id, label, start, end]) => {
+  const block = standBlock(id + (upper ? '2' : ''), label + (upper ? ' 2층' : ' 1층'), start, end, {
+    center: {x: 0, z: 0}, radius: upper ? 82 : 62, rows: upper ? 15 : 19, floorY: upper ? 12 : 1.2, riser: upper ? .46 : .39,
+  })
+  return { ...block, extension: { axis: 'z' as const, length: est(42, 3) } }
+}))
+
+// 지붕은 블록별로 나눈 보수적 상자다. 막 최저점은 24±1m로 최상단 열보다 높다.
+// 마스트는 뒤쪽에서만 지지한다. 전광판과 막은 같은 샘플의 상자 안에서 렌더링한다.
+const roof: Box[] = []
+for (const side of ['west', 'east'] as const) {
+  const sign = side === 'west' ? -1 : 1
+  const width = side === 'west' ? 32 : 25
+  const centerAt = (z: number) => sign * 81 * Math.sqrt(1 - (z / 124) ** 2)
+  for (let panel = 0; panel < 12; panel++) {
+    const z = (panel - 5.5) * 14
+    const start = centerAt(z - 7), end = centerAt(z + 7)
+    const centerX = (start + end) / 2
+    const boxWidth = width + Math.abs(end - start)
+    roof.push({
+      ...box(`canopy-${side}-${panel}`, 'set', est(centerX, .25), est(z, 0), est(boxWidth, 1), est(14, 0), est(6.5, .5)),
+      y: est(24, 1), look: 'membrane', canopy: { side, skew: (end - start) / boxWidth },
+    }, {
+      ...box(`mast-${side}-${panel}`, 'wall', est(centerX + sign * width * .47, .25), est(z, .15), est(.55, .05), est(.55, .05), est(36, 2)),
+      look: 'mast',
+    })
+  }
+}
 
 export const goyangStadium: Venue = {
-  id: 'goyang-stadium',
-  name: '고양종합운동장 주경기장',
-  city: '고양',
-  kind: 'stadium',
-  tier: 1,
-  ground: { width: 190, depth: 230, track: { inner: 44, outer: 50 } },
-  // 총 좌석 41,311석 [확인]에 맞춰 층·열 수를 추정했다(1층 사방 + 2층 사방). 실제 층 구성·구역 경계는 확인 필요
-  sections: [
-    standBlock('W', '서측 1층', -140, -40, { center, radius: 52, rows: 26, floorY: 1.2, riser: 0.38 }),
-    standBlock('N', '북측 1층', -40, 40, { center, radius: 60, rows: 26, floorY: 1.2, riser: 0.38 }),
-    standBlock('E', '동측 1층', 40, 140, { center, radius: 52, rows: 26, floorY: 1.2, riser: 0.38 }),
-    standBlock('S', '남측 1층', 140, 220, { center, radius: 66, rows: 26, floorY: 1.2, riser: 0.38 }),
-    standBlock('W2', '서측 2층', -130, -50, { center, radius: 76, rows: 24, floorY: 12, riser: 0.45 }),
-    standBlock('N2', '북측 2층', -35, 35, { center, radius: 84, rows: 18, floorY: 12, riser: 0.45 }),
-    standBlock('E2', '동측 2층', 50, 130, { center, radius: 76, rows: 24, floorY: 12, riser: 0.45 }),
-    standBlock('S2', '남측 2층', 145, 215, { center, radius: 84, rows: 18, floorY: 12, riser: 0.45 }),
-  ],
-  occluders: [],
-  notes: ['스탠드 층 구성(예매처 좌석도의 1–3층 표기)과 구역 경계는 추정값'],
+  id: 'goyang-stadium', name: '고양종합운동장 주경기장', city: '고양', kind: 'stadium', tier: 1,
+  ground: { width: 218, depth: 306, track: { inner: 36.5, outer: 46.26, straightHalf: est(42, 3) } },
+  sections,
+  occluders: [...roof, {
+    ...box('north-board', 'set', est(0, .8), est(137, .8), est(24, 2), est(1.2, .2), est(8, 1)),
+    y: est(18, 1), look: 'board',
+  }],
+  notes: ['타원형 1열 반축 62±1m · 104±4m, 서·동 지붕 폭 32±1m·25±1m, 지붕 가림 상자 하단 24±1m (추정)'],
 }

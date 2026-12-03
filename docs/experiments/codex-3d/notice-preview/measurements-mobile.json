@@ -1,0 +1,246 @@
+[
+  {
+    "artist": "yoasobi",
+    "view": "overview",
+    "theme": "day",
+    "camera": [
+      161,
+      156,
+      256
+    ],
+    "direction": [
+      -0.24409421217062102,
+      0.310387836370575,
+      0.08280223660768565,
+      0.9149979214352139
+    ],
+    "sample": "어느 구역인가요?",
+    "landingMs": 456,
+    "firstMs": 1881.4,
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "fps": 60
+  },
+  {
+    "artist": "yoasobi",
+    "view": "overview",
+    "theme": "night",
+    "camera": [
+      161,
+      156,
+      256
+    ],
+    "direction": [
+      -0.24409421217062102,
+      0.310387836370575,
+      0.08280223660768565,
+      0.9149979214352139
+    ],
+    "sample": "어느 구역인가요?",
+    "landingMs": 456,
+    "firstMs": 1881.4,
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "fps": 59.020263623844166
+  },
+  {
+    "artist": "yoasobi",
+    "view": "eye",
+    "theme": "day",
+    "camera": [
+      -5.598931731910047,
+      1.177953422744293,
+      42.78288902707316
+    ],
+    "direction": [
+      0.026102013262298634,
+      -0.055949791611700044,
+      0.0014631950605160863,
+      0.9980912607484734
+    ],
+    "sample": "F21 · 5열 5번에서 본 무대",
+    "landingMs": 456,
+    "firstMs": 1881.4,
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "fps": 60
+  },
+  {
+    "artist": "yoasobi",
+    "view": "eye",
+    "theme": "night",
+    "camera": [
+      -5.598931731910047,
+      1.177953422744293,
+      42.78288902707316
+    ],
+    "direction": [
+      0.026102013262298634,
+      -0.055949791611700044,
+      0.0014631950605160863,
+      0.9980912607484734
+    ],
+    "sample": "F21 · 5열 5번에서 본 무대",
+    "landingMs": 456,
+    "firstMs": 1881.4,
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "fps": 60.00600060006003
+  },
+  {
+    "artist": "oasis",
+    "view": "overview",
+    "theme": "day",
+    "camera": [
+      161,
+      156,
+      256
+    ],
+    "direction": [
+      -0.24409421217062102,
+      0.310387836370575,
+      0.08280223660768565,
+      0.9149979214352139
+    ],
+    "sample": "어느 구역인가요?",
+    "firstMs": 1447.6,
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "fps": 60
+  },
+  {
+    "artist": "oasis",
+    "view": "overview",
+    "theme": "night",
+    "camera": [
+      161,
+      156,
+      256
+    ],
+    "direction": [
+      -0.24409421217062102,
+      0.310387836370575,
+      0.08280223660768565,
+      0.9149979214352139
+    ],
+    "sample": "어느 구역인가요?",
+    "firstMs": 1447.6,
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "fps": 60.00600060006003
+  },
+  {
+    "artist": "oasis",
+    "view": "eye",
+    "theme": "day",
+    "camera": [
+      -14.709564396180212,
+      1.5155643166415393,
+      17.294613782782108
+    ],
+    "direction": [
+      0.04087934544044284,
+      -0.26009636315975143,
+      0.01102215867920343,
+      0.9646539654225663
+    ],
+    "sample": "스탠딩 A · 가운데 가운데에서 본 무대",
+    "firstMs": 1447.6,
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "fps": 60.00000000000006
+  },
+  {
+    "artist": "oasis",
+    "view": "eye",
+    "theme": "night",
+    "camera": [
+      -14.709564396180212,
+      1.5155643166415393,
+      17.294613782782108
+    ],
+    "direction": [
+      0.04087934544044284,
+      -0.26009636315975143,
+      0.01102215867920343,
+      0.9646539654225663
+    ],
+    "sample": "스탠딩 A · 가운데 가운데에서 본 무대",
+    "firstMs": 1447.6,
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "fps": 60.00600060006003
+  },
+  {
+    "artist": "weeknd",
+    "view": "overview",
+    "theme": "day",
+    "camera": [
+      161,
+      156,
+      256
+    ],
+    "direction": [
+      -0.24409421217062102,
+      0.310387836370575,
+      0.08280223660768565,
+      0.9149979214352139
+    ],
+    "sample": "어느 구역인가요?",
+    "firstMs": 2404.4,
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "fps": 60
+  },
+  {
+    "artist": "weeknd",
+    "view": "overview",
+    "theme": "night",
+    "camera": [
+      161,
+      156,
+      256
+    ],
+    "direction": [
+      -0.24409421217062102,
+      0.310387836370575,
+      0.08280223660768565,
+      0.9149979214352139
+    ],
+    "sample": "어느 구역인가요?",
+    "firstMs": 2404.4,
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "fps": 60.00600060006003
+  },
+  {
+    "artist": "weeknd",
+    "view": "eye",
+    "theme": "day",
+    "camera": [
+      -15.684195742942393,
+      1.4995777662750334,
+      15.152039675507694
+    ],
+    "direction": [
+      0.04480775323830115,
+      -0.28370055200625166,
+      0.01327243251028489,
+      0.9577735142382795
+    ],
+    "sample": "스탠딩 A · 가운데 가운데에서 본 무대",
+    "firstMs": 2404.4,
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "fps": 55.39143279172818
+  },
+  {
+    "artist": "weeknd",
+    "view": "eye",
+    "theme": "night",
+    "camera": [
+      -15.684195742942393,
+      1.4995777662750334,
+      15.152039675507694
+    ],
+    "direction": [
+      0.04480775323830115,
+      -0.28370055200625166,
+      0.01327243251028489,
+      0.9577735142382795
+    ],
+    "sample": "스탠딩 A · 가운데 가운데에서 본 무대",
+    "firstMs": 2404.4,
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "fps": 58.06638923836257
+  }
+]

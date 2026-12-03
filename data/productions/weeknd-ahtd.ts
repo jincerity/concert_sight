@@ -6,8 +6,11 @@ import { box, est } from '../helpers'
 export const weekndAhtd: Production = {
   id: 'weeknd-ahtd',
   title: 'The Weeknd After Hours Til Dawn 투어 무대',
+  screenArt: 'city',
+  screenColors: ['#441e37', '#ad5937'],
   structures: [
     box('main', 'stage', est(0, 0, 'derived'), est(-9, 2, 'derived'), est(44, 6), est(18, 3), est(2.2, 0.5)),
+    { ...box('lighting-bridge', 'set', est(0, 0, 'derived'), est(-9, 2, 'derived'), est(44, 6), est(1.1, .1), est(.85, .1)), y: est(15.6, 1), look: 'rig' },
     // 무대 뒤 폐허 도시 세트(가림체: 무대 뒤라 객석 시선에는 거의 영향 없음)
     { ...box('city-l', 'set', est(-15, 3), est(-17, 2), est(12, 4), est(5, 2), est(24, 6)), look: 'ruins' },
     { ...box('city-r', 'set', est(15, 3), est(-17, 2), est(12, 4), est(5, 2), est(20, 6)), look: 'ruins' },

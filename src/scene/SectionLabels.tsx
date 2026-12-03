@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import type { Seat, SeatBlock, StandingZone } from '../engine/types'
+import type { Seat, SeatBlock } from '../engine/types'
+import type { SampleDraw } from '../engine/visibility'
 import type { Theme } from './theme'
 
 function labelTexture(text: string, color: string) {
@@ -8,6 +9,14 @@ function labelTexture(text: string, color: string) {
   cv.width = 512
   cv.height = 128
   const g = cv.getContext('2d')!
+  const dark = color.toLowerCase() === '#cfe0ff'
+  g.fillStyle = dark ? '#182c44' : '#fff7e9'
+  g.beginPath()
+  g.roundRect(16, 12, 480, 104, 23)
+  g.fill()
+  g.strokeStyle = dark ? '#7790a7' : '#8c8274'
+  g.lineWidth = 3
+  g.stroke()
   g.fillStyle = color
   g.textAlign = 'center'
   g.textBaseline = 'middle'
@@ -22,19 +31,23 @@ function labelTexture(text: string, color: string) {
 export function SectionLabels({
   blocks,
   seats,
-  zones = [],
+  zones,
   theme,
   highlight,
 }: {
   blocks: SeatBlock[]
   seats: Seat[]
-  zones?: StandingZone[]
+  zones: SampleDraw['zones']
   theme: Theme
   highlight?: string
 }) {
   const items = useMemo(() => {
-    const zoneItems = zones.map((z) => ({ id: z.id, text: z.label, pos: [z.x.v, z.floorY.v + 4, z.z.v] as [number, number, number], width: 7 }))
-    return [...zoneItems, ...blocks.map((b) => {
+    const zoneItems = zones.map(({ geom, zone }) => ({ id: geom.id, text: zone.label, pos: [geom.x, geom.floorY + 4, geom.z] as [number, number, number], width: 9 }))
+    const floorBlocks = blocks.filter(b => b.kind === 'grid')
+    const stride = Math.max(1, Math.ceil(floorBlocks.length / 3))
+    const floorLabels = new Set(floorBlocks.filter((_, i) => i % stride === 0).map(b => b.id))
+    const visible = blocks.filter(b => b.kind === 'arc' || (highlight ? b.id === highlight : floorLabels.has(b.id)))
+    return [...zoneItems, ...visible.map((b) => {
       const own = seats.filter((s) => s.blockId === b.id)
       let x = 0
       let z = 0
@@ -47,9 +60,9 @@ export function SectionLabels({
       x /= Math.max(1, own.length)
       z /= Math.max(1, own.length)
       const floor = b.kind === 'grid'
-      return { id: b.id, text: b.label, pos: [x, top + (floor ? 3 : 5), z] as [number, number, number], width: floor ? 3.2 : 12 }
+      return { id: b.id, text: b.label, pos: [x, top + (floor ? 3 : 5), z] as [number, number, number], width: floor ? 3.2 : 15 }
     })]
-  }, [blocks, seats, zones])
+  }, [blocks, seats, zones, highlight])
   const textures = useMemo(() => new Map(items.map((it) => [it.id, labelTexture(it.text, theme.sectionLabel.color)])), [items, theme])
   return (
     <group>

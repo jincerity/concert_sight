@@ -1,6 +1,7 @@
 // 네 겹 설정(설계 2026-12-01 multi-venue 2절): 공연장 · 무대 디자인 · 배치 · 공연.
 // 조합(compose.ts)이 이 넷을 합쳐 엔진이 받는 ShowConfig(무대 좌표)로 바꾼다. 엔진은 이 파일을 모른다.
 import type { Box, Est, SeatBlock, Screen, ShowConfig, StandingZone } from '../engine/types'
+import type { SaleNotice } from './saleNotice'
 
 export type VenueKind = 'stadium' | 'dome' | 'arena' | 'hall' | 'theater' | 'club' | 'outdoor'
 
@@ -13,7 +14,7 @@ export interface Venue {
   /** 외형 제작 단계: 1 대표 공연장(Blender 특징 모델), 2 형태 생성기, 3 방+무대 단+기둥 */
   tier: 1 | 2 | 3
   /** 시각 표현용 바닥(그라운드)과 트랙 */
-  ground: { width: number; depth: number; track?: { inner: number; outer: number } }
+  ground: { width: number; depth: number; track?: { inner: number; outer: number; straightHalf?: Est } }
   /** 고정 객석 구역 */
   sections: SeatBlock[]
   /** 지붕 기둥·소극장 기둥처럼 공연과 무관한 영구 가림체 */
@@ -23,6 +24,9 @@ export interface Venue {
 
 /** 무대 디자인(투어 단위). 좌표 = 무대 좌표(본무대 앞 가장자리 중앙 바닥 원점, +Z = 객석) */
 export interface Production {
+  /** 자체 제작 LED 그래픽의 두 바탕색 */
+  screenArt?: 'ribbons' | 'hills' | 'city'
+  screenColors?: [string, string]
   id: string
   title: string
   structures: Box[]
@@ -59,6 +63,7 @@ export interface ShowMeta {
   dates: string[]
   status: 'upcoming' | 'past'
   layoutId: string
+  saleNotices?: SaleNotice[]
   crowd: ShowConfig['crowd']
   dataGrade: ShowConfig['dataGrade']
   /**
