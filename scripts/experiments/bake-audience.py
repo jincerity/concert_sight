@@ -186,6 +186,20 @@ def emit(name, coords, triangles, colors, budget, uvs=None, material=None, corne
                                    plane_co=(0,0,plane), plane_no=(0,0,1), dist=1e-7)
         bm.to_mesh(obj.data)
         bm.free()
+        if name.endswith("Near"):
+            # 가까운 카메라에서 자세를 구별하는 얼굴·칼라·손을 보존하고 하체의 면 수만 줄인다.
+            bpy.ops.object.select_all(action='DESELECT')
+            obj.select_set(True)
+            bpy.ops.object.mode_set(mode='EDIT')
+            bpy.ops.mesh.select_mode(type='VERT')
+            bpy.ops.mesh.select_all(action='DESELECT')
+            editable = bmesh.from_edit_mesh(obj.data)
+            for vert in editable.verts:
+                vert.select = vert.co.z < .83
+            editable.select_flush_mode()
+            bmesh.update_edit_mesh(obj.data)
+            bpy.ops.mesh.decimate(ratio=.43)
+            bpy.ops.object.mode_set(mode='OBJECT')
     # 단순화 도중 이동한 꼭짓점까지 각 해부학적 판정체 안에 고정한다.
     for vert in obj.data.vertices:
         q = vert.co
@@ -250,9 +264,13 @@ def export_body(name, faces, vertex, budget):
 for style in range(5):
     for lod, steps, rings in [("Near", 56, 6), ("Mid", 12, 3)]:
         vertices, colors, triangles = [(0, 0, 1)], [hair], []
+        previous = [0]
         for row in range(1, rings + 1):
-            for j in range(steps):
-                angle = 2 * math.pi * j / steps
+            # 밖에서 보이는 머리선의 해상도는 유지하고, 반경이 작은 정수리 고리는 성기게 잇는다.
+            segments = [14, 20, 28, 36, 48, steps][row-1] if lod == "Near" else steps
+            ring_start = len(vertices)
+            for j in range(segments):
+                angle = 2 * math.pi * j / segments
                 front = math.sin(angle)
                 side = math.cos(angle)
                 # 짧은 커트, 옆가르마, 낮은 묶음, 웨이브 단발, 곱슬 윗머리.
@@ -282,15 +300,21 @@ for style in range(5):
                 vertices.append((flat*side, flat*front*thickness, radius*math.cos(polar)))
                 tone = (.84 + .11*ridge + .045*math.sin(3*angle + style)) * [1.40,1.34,1.05,1.69,1.14][style]
                 colors.append(tuple(v*tone for v in hair))
-                a = 1 + (row - 1) * steps + j
-                b = 1 + (row - 1) * steps + (j + 1) % steps
-                if row == 1:
-                    triangles.append((0, a, b))
+            current = list(range(ring_start, len(vertices)))
+            upper = lower = 0
+            while upper < len(previous) or lower < segments:
+                a, b = previous[upper % len(previous)], current[lower % segments]
+                if lower < segments and (lower+1)*len(previous) <= (upper+1)*segments:
+                    lower += 1
+                    triangles.append((a, b, current[lower % segments]))
                 else:
-                    triangles.extend([(a - steps, a, b), (a - steps, b, b - steps)])
+                    upper += 1
+                    if len(previous) > 1:
+                        triangles.append((a, b, previous[upper % len(previous)]))
+            previous = current
         # 밑단의 짧은 모발 다발. 바깥 고리에서 시작해 두피 쪽 한 점으로 좁아진다.
         if lod == "Near":
-            ring = 1 + (rings-1)*steps
+            ring = previous[0]
             for j in range(steps):
                 left = Vector(vertices[ring+j])
                 right = Vector(vertices[ring+(j+1)%steps])
