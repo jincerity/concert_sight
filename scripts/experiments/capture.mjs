@@ -116,6 +116,7 @@ const rows = []
 try {
   await mkdir(output, { recursive: true })
   for (const [artist, slug] of Object.entries(shows)) {
+    if (checks === '--audience-profile' && artist !== 'yoasobi') continue
     const { targetId } = await call('Target.createTarget', { url: 'about:blank' })
     const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true })
     const send = (method, params) => call(method, params, sessionId)
@@ -154,6 +155,45 @@ try {
       await evaluate('document.querySelector(".sale-notice details summary").click()')
       await until('document.querySelector(".sale-notice details").innerText.includes("F29")')
       await evaluate('document.querySelector(".sale-notice summary").click()')
+    }
+    if (checks === '--audience-profile') {
+      await evaluate('meter.overview = false')
+      for (let step = 0; step < 3; step++) {
+        await evaluate('document.querySelector(".panel .primary").click()')
+        await delay(200)
+      }
+      await until('document.querySelector(".results")')
+      await delay(1600)
+      await evaluate('document.querySelector(".view-only").click()')
+      await until('document.querySelector(".panel").hidden')
+      for (const [label, from, to] of [['back', 900, 900], ['profile', 900, 548], ['front', 900, 821]]) {
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, x: from, y: 400, clickCount: 1 })
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, x: to, y: 400 })
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', x: to, y: 400, clickCount: 1 })
+        const start = await evaluate('meter.frames.length')
+        await until('meter.frames.length >= ' + (start + 12))
+        const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 92, fromSurface: true })
+        await writeFile(join(output, label + '.jpg'), Buffer.from(data, 'base64'))
+        rows.push({ label, ...await evaluate('({camera:meter.camera,direction:meter.direction})') })
+        if (label === 'profile') {
+          for (const [index, theme] of [[1, 'night'], [0, 'day']]) {
+            await evaluate('document.querySelector(".view-only").click()')
+            await evaluate('document.querySelectorAll(".toggle button")[' + index + '].click()')
+            await evaluate('document.querySelector(".view-only").click()')
+            await until('document.querySelector(".app").dataset.theme === ' + JSON.stringify(theme))
+            const frame = await evaluate('meter.frames.length')
+            await until('meter.frames.length >= ' + (frame + 12))
+            if (theme === 'night') {
+              const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 92, fromSurface: true })
+              await writeFile(join(output, 'profile-night.jpg'), Buffer.from(data, 'base64'))
+              rows.push({ label: 'profile-night', ...await evaluate('({camera:meter.camera,direction:meter.direction})') })
+            }
+          }
+        }
+      }
+      if (errors.length) throw new Error(errors.join('\n'))
+      await call('Target.closeTarget', { targetId })
+      continue
     }
     for (const view of ['overview', 'eye']) {
       if (view === 'eye') {

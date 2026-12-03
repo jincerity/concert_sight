@@ -1,3 +1,4 @@
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { ThreeEvent } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
@@ -65,10 +66,14 @@ function moldedChair() {
   back.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
   back.setIndex(indices);back.computeVertexNormals()
   const parts=[back.toNonIndexed()]
-  const seat=new THREE.BoxGeometry(.416,.04,.388).translate(0,BASE_SEAT_H-.02,-.013).toNonIndexed()
+  const seat=new RoundedBoxGeometry(.416,.04,.388,1,.015).translate(0,BASE_SEAT_H-.02,-.013)
   parts.push(seat)
   for(const side of [-1,1]) for(const lean of [-1,1]) {
     parts.push(new THREE.CylinderGeometry(.012,.014,.424,7).rotateX(lean*.39).translate(side*.166,.204,lean*.056).toNonIndexed())
+  }
+  for (const side of [-1,1]) {
+    const hinge = new THREE.CylinderGeometry(.018,.018,.011,10).rotateZ(Math.PI/2)
+    parts.push(hinge.translate(side*.179,.204,0).toNonIndexed())
   }
   parts.forEach((part,i)=>{
     part.deleteAttribute('uv')
