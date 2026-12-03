@@ -1,5 +1,46 @@
 # 고양 공연장 3D 품질 비교 실험
 
+## 앞사람의 목선과 옷 · 2026-12-03
+
+[확인] 요아소비 F21 5열 5번에서 고개를 옆으로 돌려 직전 실험(`9c9a468`)과 비교했다. 예전 화면에서는 턱 아래에 목 원기둥의 윗면이 보였고, 납작한 옷깃이 어깨를 가로질렀다. 근접 모델의 여섯 자세에서 턱밑과 상의를 연결하고 피부·옷감의 경계에 같은 꼭짓점을 썼다. 아래 두 장은 밤 공연 화면의 같은 영역이다. [수정 전 원본](audience-fit/before/profile-night.jpg) · [수정 후 원본](audience-fit/after/profile-night.jpg) · [낮 옆모습](audience-fit/after/profile.jpg) · [앞줄 뒷모습](audience-fit/after/back.jpg)
+
+![요아소비 같은 좌석에서 본 관객의 턱·목·어깨. 왼쪽은 수정 전, 오른쪽은 수정 후](audience-fit/profile-comparison.jpg)
+
+### 릴스 세 편에서 확인한 차이
+
+| 영상 | 직접 재생해 본 장면 | 이 실험에 적용한 기준과 남은 차이 |
+| --- | --- | --- |
+| [비행기 좌석 예매](https://www.instagram.com/reel/Df9SNknHAYB/) | [확인] 따뜻한 베이지색 기내에서는 좌석 모서리와 바닥 그림자가 부드럽다. 짙은 호박색 통로의 ‘The Residence’ 장면을 거쳐 구름 위 비행기 정면으로 끝난다. | 앞사람을 크게 볼 때 가장 먼저 눈에 띄던 턱·목·어깨의 이음매를 고쳤다. 머리카락은 다섯 실루엣으로 나눴지만, 바로 옆자리에서는 여전히 큰 덩어리로 읽힌다. |
+| [Ticketgenie 경기장](https://www.instagram.com/reel/DgNGGvLxLig/) | [확인] 빨강·노랑 구역과 잔디가 한눈에 구분되고 흰 거리 카드가 시야 아래에 놓인다. 마지막에는 경기장 바깥에서 전체를 내려다본다. | 가까운 의자의 좌판 모서리를 둥글게 하고 접이식 다리의 회전축을 넣었다. 고양에서는 약 5만 관객이 겹쳐 구역 색과 빈 열의 윤곽이 영상보다 덜 두드러진다. |
+| [The FUTURE of TICKETING](https://www.instagram.com/reel/DgPoXzHiAvL/) | [확인] 가까운 파란 등받이, 어두운 지지대, 밝은 단차가 겹쳐 보이고 카메라가 경기장 전경까지 물러난다. | 원거리 착석·기립 관객의 다리와 상체 윤곽을 구분했다. 남은 차이는 먼 객석의 반복감과 야간 통로·표지의 명암이다. |
+
+[확인] 세 영상은 끝 장면까지 재생해 좌석·건축·카메라 구성을 비교했다. 턱·뒷목·옷깃은 사용자가 제공한 스크린샷과 실제 서비스의 네 가지 근접 캡처에서 비교했다. 가까이서는 같은 얼굴이 반복되고, 귀 주변의 머리 끝과 셔츠 깃에 각진 면이 보인다. 촬영 팔도 여러 사람이 나란히 들면 각도가 비슷하다.
+
+### 가시율과 렌더링 검증
+
+[확인] 키 160cm, 시드 20261201, 32회 표본에서 세 공연의 아티스트·무대·스크린 P10/P50/P90이 직전 실험과 모두 일치했다. 대표 장면 아홉 개는 화면용 관객을 다시 생성해 지표도 대조했다. 배포 GLB의 목·머리·몸통 경계, 정수리 높이, 여섯 근접 자세의 목선 연결과 피부 염색 마스크를 검사했다. [엔진 원자료](audience-fit/engine.json) · [모델 회귀 테스트](../../../src/scene/audience.test.js) · [자산 출처](../../assets/LICENSES.md)
+
+[확인] 다음 12장의 카메라 좌표·회전은 기존 비교 장면과 같다. 근접 비교 네 장도 전후의 위치·회전이 일치한다. [전체 카메라 기록](audience-fit/cameras.json) · [근접 수정 전](audience-fit/before/cameras.json) · [근접 수정 후](audience-fit/after/cameras.json)
+
+고정 카메라 빌드에서 `node scripts/experiments/capture.mjs <빌드경로> <출력경로> fixed --audience-profile`을 실행하면 같은 자리의 낮 뒷모습·옆모습·비스듬한 앞모습과 밤 옆모습을 다시 촬영한다.
+
+| 공연 | 전체 낮 | 전체 밤 | 내 시야 낮 | 내 시야 밤 |
+| --- | --- | --- | --- | --- |
+| 요아소비 | [전체 낮](audience-fit/yoasobi-overview-day.jpg) | [전체 밤](audience-fit/yoasobi-overview-night.jpg) | [좌석 낮](audience-fit/yoasobi-eye-day.jpg) | [좌석 밤](audience-fit/yoasobi-eye-night.jpg) |
+| 오아시스 | [전체 낮](audience-fit/oasis-overview-day.jpg) | [전체 밤](audience-fit/oasis-overview-night.jpg) | [좌석 낮](audience-fit/oasis-eye-day.jpg) | [좌석 밤](audience-fit/oasis-eye-night.jpg) |
+| 위켄드 | [전체 낮](audience-fit/weeknd-overview-day.jpg) | [전체 밤](audience-fit/weeknd-overview-night.jpg) | [좌석 낮](audience-fit/weeknd-eye-day.jpg) | [좌석 밤](audience-fit/weeknd-eye-night.jpg) |
+
+
+[확인] 최신 관객 GLB는 590,812바이트다. 근접 인물 한 명의 메시 합은 자세·헤어·휴대폰에 따라 2,063–2,841개 삼각형이다. 정수리 쪽은 작은 고리에 적은 면을 쓰고, 몸통은 어깨 아래쪽을 단순화했다. 촬영 자세의 손가락·기기를 포함해 3천 개 이내다. [렌더링 메시별 삼각형](audience-fit/mesh-triangles.json)
+
+[확인] Apple M2의 로컬 Chrome에서 일반 빌드의 첫 3D 프레임과 전환이 끝난 네 장면의 평균 FPS를 측정했다. 첫 목록의 콘텐츠 표시는 데스크톱 0.28초, 휴대폰 크기 0.31초였다. 휴대폰 크기는 390×844 에뮬레이션이며 실기기와 이동통신망에서의 수치는 미측정이다. 테스트 61개와 프로덕션 빌드가 통과했다. 공연 화면 청크는 gzip 약 398kB이며 Vite 크기 경고가 남는다. [데스크톱 측정](audience-fit/measurements.json) · [휴대폰 크기 측정](audience-fit/measurements-mobile.json)
+
+| 공연 | 데스크톱 첫 3D · FPS | 휴대폰 크기 첫 3D · FPS |
+| --- | ---: | ---: |
+| 요아소비 | 1.26초 · 54.6–60.0 FPS | 1.40초 · 60.0 FPS |
+| 오아시스 | 1.52초 · 44.4–60.0 FPS | 1.40초 · 42.4–60.0 FPS |
+| 위켄드 | 1.82초 · 35.6–51.4 FPS | 1.76초 · 54.5–60.0 FPS |
+
 ## 예매 공지와 1인칭 시야 보완 · 2026-12-02
 
 [확인] 요아소비의 플로어 F1–F29와 평지 지정석 안내를 공연 설정에 입력했다. F21을 선택하면 배치도 원문을 열 수 있다. 개별 열·번호의 판매 범위를 따로 발표한 근거는 이번 입력에 포함되지 않았다. 공지에 없는 고정석 6개 구역도 판매 범위 미확인으로 남겼다. `npm run review:show -- yoasobi-goyang-2027`로 신규 판본의 회차, 구역명, 좌석 양 끝, 중복·폐쇄 구역 충돌을 확인할 수 있다. [운영 절차](../../planning/2026-11-30-seat-view-planning.md#9-3-1-예매-공지에서-첫-시야-공개까지) · [예매처 원문](https://ticket.melon.com/performance/index.htm?prodId=214279)
@@ -97,7 +138,7 @@
 | 산타 그랑프리 | [확인] 시네마틱에서 순록의 볼 털, 코의 반사광, 털 목도리의 경계와 레터박스를 직접 확인했다. 실험에서는 머리결과 피부, 옷, 기기의 재질을 분리했다. | [추정] 앞사람이 화면을 크게 채우면 같은 체형과 얼굴이 반복된다. 천 주름과 피부의 부드러운 명암은 레퍼런스의 캐릭터 클로즈업에 못 미친다. [서비스](https://santa-grand-prix.vercel.app/) |
 | 실제 고양 주경기장 | [확인] 위성영상의 양쪽 흰 지붕과 열린 곡선 관람석, 공개 사진의 마스트와 트랙을 대조했다. | [추정] 구조 부재와 전광판 치수, 동서남북 방위와 공연 무대의 대응은 현장 확인이 필요하다. [경기장 사진](https://en.wikipedia.org/wiki/Goyang_Stadium) |
 
-[확인] 인스타그램 세 영상의 전체 재생은 확인하지 못했다. 해당 세 행의 레퍼런스 기준은 사용자가 제공한 장면 설명과 저장소 설계 문서를 사용했다.
+[확인] 위 1차 표는 당시 사용자가 제공한 장면 설명과 설계 문서를 기준으로 작성했다. 12월 3일 직접 재생해 비교한 내용은 문서 첫 절에 기록했다.
 
 ## 최종 빌드의 첫 표시와 프레임 속도
 
